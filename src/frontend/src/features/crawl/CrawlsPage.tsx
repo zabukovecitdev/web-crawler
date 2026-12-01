@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { CrawlJobDto } from '@/types/api'
 import { CrawlsTable } from './CrawlsTable'
-import { RequestCrawlDialog } from './RequestCrawlDialog'
+import { NewCrawlDialog } from './NewCrawlDialog'
 import { crawlKeys, fetchJobs } from './crawl-api'
 import { groupFromParam, groupJobs, type CrawlGroup } from './crawl-groups'
 
@@ -69,12 +69,12 @@ export function CrawlsPage() {
       <PageHeader
         kicker={kickerOf(jobs.data)}
         title="Crawls"
-        actions={<Button onClick={() => setRequesting(true)}>Request crawl</Button>}
+        actions={<Button onClick={() => setRequesting(true)}>New crawl</Button>}
       />
       <Card className="p-5 shadow-zb-1">
         <JobsBody jobs={jobs} />
       </Card>
-      <RequestCrawlDialog open={requesting} onOpenChange={setRequesting} />
+      <NewCrawlDialog open={requesting} onOpenChange={setRequesting} />
     </div>
   )
 }

@@ -1,6 +1,7 @@
-import { apiFetch, queryString } from '@/lib/api'
+import { apiFetch, apiFetchResponse, queryString } from '@/lib/api'
 import { crawlJobsKey, fetchCrawlJobs } from '@/lib/crawl-jobs'
-import type { CrawlEvent, CrawlJobAction, CrawlJobDto, CrawlProgress, CreateCrawlJobRequest, JobLinkDto, JobLinkFilter, Page } from '@/types/api'
+import type { CrawlEvent, CrawlJobAction, CrawlJobDto, CrawlProgress, CrawlStarted, CrawlStatus, CreateCrawlRequest, JobLinkDto, JobLinkFilter, Page } from '@/types/api'
+import { parseRetryAfter, type StatusReply } from './crawl-status'
 
 export { errorMessage } from '@/lib/api'
 
@@ -15,6 +16,7 @@ export const crawlKeys = {
   job: (jobId: number) => ['crawl', 'job', jobId] as const,
   progress: (jobId: number) => ['crawl', 'job', jobId, 'progress'] as const,
   events: (jobId: number) => ['crawl', 'job', jobId, 'events'] as const,
+  status: (token: string) => ['crawl', 'status', token] as const,
   links: (jobId: number, query: LinksQuery) => ['crawl', 'job', jobId, 'links', query] as const,
 }
 
@@ -49,8 +51,13 @@ export async function fetchEventsSince(jobId: number, cursor: number): Promise<C
   return all
 }
 
-export function createJob(request: CreateCrawlJobRequest): Promise<CrawlJobDto> {
-  return apiFetch<CrawlJobDto>('/api/v1/crawl-jobs', { method: 'POST', body: JSON.stringify(request) })
+export function createCrawl(request: CreateCrawlRequest): Promise<CrawlStarted> {
+  return apiFetch<CrawlStarted>('/api/v1/crawls', { method: 'POST', body: JSON.stringify(request) })
+}
+
+export async function fetchCrawlStatus(token: string): Promise<StatusReply> {
+  const res = await apiFetchResponse(`/api/v1/crawls/${token}`)
+  return { status: (await res.json()) as CrawlStatus, retryAfterMs: parseRetryAfter(res.headers.get('Retry-After')) }
 }
 
 export function sendAction(jobId: number, action: CrawlJobAction): Promise<void> {

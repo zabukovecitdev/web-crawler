@@ -16,10 +16,12 @@ function findJob(id: unknown): CrawlJobDto | undefined {
   return JOBS.find((job) => job.id === Number(id))
 }
 
-function createJob(request: CreateCrawlJobRequest): CrawlJobDto {
+export function createJob(request: CreateCrawlJobRequest): CrawlJobDto {
   const [seed] = request.seedUrls
   const job: CrawlJobDto = {
     id: Math.max(...JOBS.map((j) => j.id)) + 1,
+    token: crypto.randomUUID(),
+    mode: 'spider',
     status: request.startImmediately ? 'Running' : 'Draft',
     host: new URL(seed).host,
     seedUrls: request.seedUrls,
@@ -37,7 +39,7 @@ function createJob(request: CreateCrawlJobRequest): CrawlJobDto {
 
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/
 
-function seedProblem(seed: string | undefined): string | null {
+export function seedProblem(seed: string | undefined): string | null {
   try {
     const url = new URL(seed ?? '')
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
@@ -49,7 +51,7 @@ function seedProblem(seed: string | undefined): string | null {
   }
 }
 
-function badRequest(detail: string): Response {
+export function badRequest(detail: string): Response {
   return HttpResponse.json({ title: 'Invalid crawl job', detail, status: 400 }, { status: 400 })
 }
 

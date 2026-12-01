@@ -21,11 +21,11 @@ const CANCELLED_LINKS = summary({ queued: 640, indexed: 220, skipped: 14, failed
 const PAUSED_LINKS = summary({ queued: 300, parsing: 12, indexed: 180, notIndexed: 3, skipped: 9 })
 
 export const JOBS: CrawlJobDto[] = [
-  { id: LIVE_JOB_ID, status: 'Running', host: 'docs.example.com', seedUrls: ['https://docs.example.com/'], maxDepth: 5, maxUrls: 5000, useJsRendering: false, createdAt: ago(25 * MINUTE), startedAt: ago(24 * MINUTE + 12_000), completedAt: null, links: LIVE_LINKS },
-  { id: 41, status: 'Completed', host: 'example.org', seedUrls: ['https://example.org/'], maxDepth: 5, maxUrls: 5000, useJsRendering: false, createdAt: ago(4 * HOUR), startedAt: ago(4 * HOUR), completedAt: ago(2 * HOUR), links: DONE_LINKS },
-  { id: 40, status: 'Completed', host: 'blog.example.net', seedUrls: ['https://blog.example.net/'], maxDepth: 4, maxUrls: 3000, useJsRendering: false, createdAt: ago(31 * HOUR), startedAt: ago(31 * HOUR), completedAt: ago(30 * HOUR), links: SMALL_DONE_LINKS },
-  { id: 39, status: 'Cancelled', host: 'shop.example.com', seedUrls: ['https://shop.example.com/'], maxDepth: 3, maxUrls: 2000, useJsRendering: true, createdAt: ago(77 * HOUR), startedAt: ago(77 * HOUR), completedAt: ago(76 * HOUR), links: CANCELLED_LINKS },
-  { id: 38, status: 'Paused', host: 'wiki.example.edu', seedUrls: ['https://wiki.example.edu/'], maxDepth: 5, maxUrls: 1000, useJsRendering: false, createdAt: ago(121 * HOUR), startedAt: ago(121 * HOUR), completedAt: null, links: PAUSED_LINKS },
+  { id: LIVE_JOB_ID, token: '0193a7c0-0000-7000-8000-000000000001', mode: 'spider', status: 'Running', host: 'docs.example.com', seedUrls: ['https://docs.example.com/'], maxDepth: 5, maxUrls: 5000, useJsRendering: false, createdAt: ago(25 * MINUTE), startedAt: ago(24 * MINUTE + 12_000), completedAt: null, links: LIVE_LINKS },
+  { id: 41, token: '0193a7c0-0000-7000-8000-000000000002', mode: 'site', status: 'Completed', host: 'example.org', seedUrls: ['https://example.org/'], maxDepth: 5, maxUrls: 5000, useJsRendering: false, createdAt: ago(4 * HOUR), startedAt: ago(4 * HOUR), completedAt: ago(2 * HOUR), links: DONE_LINKS },
+  { id: 40, token: '0193a7c0-0000-7000-8000-000000000003', mode: 'spider', status: 'Completed', host: 'blog.example.net', seedUrls: ['https://blog.example.net/'], maxDepth: 4, maxUrls: 3000, useJsRendering: false, createdAt: ago(31 * HOUR), startedAt: ago(31 * HOUR), completedAt: ago(30 * HOUR), links: SMALL_DONE_LINKS },
+  { id: 39, token: '0193a7c0-0000-7000-8000-000000000004', mode: 'spider', status: 'Cancelled', host: 'shop.example.com', seedUrls: ['https://shop.example.com/'], maxDepth: 3, maxUrls: 2000, useJsRendering: true, createdAt: ago(77 * HOUR), startedAt: ago(77 * HOUR), completedAt: ago(76 * HOUR), links: CANCELLED_LINKS },
+  { id: 38, token: '0193a7c0-0000-7000-8000-000000000005', mode: 'site', status: 'Paused', host: 'wiki.example.edu', seedUrls: ['https://wiki.example.edu/'], maxDepth: 5, maxUrls: 1000, useJsRendering: false, createdAt: ago(121 * HOUR), startedAt: ago(121 * HOUR), completedAt: null, links: PAUSED_LINKS },
 ]
 
 const RUNNING = {

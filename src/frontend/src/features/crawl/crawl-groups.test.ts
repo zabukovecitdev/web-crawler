@@ -5,6 +5,8 @@ import { groupFromParam, groupJobs, groupOf } from './crawl-groups'
 function job(id: number, status: CrawlJobStatus, startedAt: string, completedAt: string | null = null): CrawlJobDto {
   return {
     id,
+    token: `token-${id}`,
+    mode: 'spider',
     status,
     host: `h${id}.example`,
     seedUrls: [],
