@@ -183,4 +183,17 @@ dotnet test src/SamoBot.Tests --filter "Category!=Integration"
 dotnet test src/SamoBot.Tests --filter "Category=Integration"   # needs Docker
 ```
 
+`scripts/smoke-test.sh` checks a running stack end to end: the API probes, the API key, a crawl of one public page
+(`https://example.com/` by default, `SMOKE_URL` and `SMOKE_QUERY` change it), search, the stored page and its Markdown, and
+the dashboard with its `/api` proxy. It needs internet access and `DASHBOARD_API_KEY` from `.env`:
+
+```bash
+docker compose up -d --build
+set -a; . ./.env; set +a
+scripts/smoke-test.sh
+```
+
+The Smoke test workflow runs it on every pull request and every push to `main`, then stops the API and the worker and checks
+that both exit with 0 (the graceful shutdown of ADR 0017).
+
 Mutation testing is described in [mutation-testing.md](mutation-testing.md).
