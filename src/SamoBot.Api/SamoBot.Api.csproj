@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SamoBot.Adapters\SamoBot.Adapters.csproj" />
     <ProjectReference Include="..\SamoBot.Core\SamoBot.Core.csproj" />
+    <ProjectReference Include="..\SamoBot.Hosting\SamoBot.Hosting.csproj" />
   </ItemGroup>
 
 </Project>

@@ -110,6 +110,10 @@ services:
       ChromeRendering__Enabled: ${CHROME_RENDERING_ENABLED:-false}
       # An IP, not the name "chrome": Chrome's DevTools endpoint rejects any other Host header.
       ChromeRendering__CdpEndpoint: http://172.31.251.10:9222
+      # Health probes on loopback only: Chrome, which renders untrusted pages, shares the "browser" network with the worker.
+      ASPNETCORE_URLS: http://127.0.0.1:8080
+    # The Kubernetes default. Longer than ShutdownTimeoutSeconds (20), so a running batch can finish before SIGKILL.
+    stop_grace_period: 30s
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -145,6 +149,8 @@ services:
       ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8
       ForwardedHeaders__KnownNetworks__1: 172.16.0.0/12
       ForwardedHeaders__KnownNetworks__2: 192.168.0.0/16
+    # The Kubernetes default. Longer than ShutdownTimeoutSeconds (20), so requests in flight can finish.
+    stop_grace_period: 30s
     depends_on:
       migrations:
         condition: service_completed_successfully
