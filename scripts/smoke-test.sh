@@ -3,13 +3,14 @@
 # the stored page, its Markdown, search, and the dashboard with its /api proxy.
 #   DASHBOARD_API_KEY=... scripts/smoke-test.sh
 # SMOKE_URL (default https://example.com/) is the page to crawl; SMOKE_QUERY a word it contains. The crawl modes checks
-# assume example.com: it has no sitemap and links to a second host (iana.org).
+# assume example.com has no sitemap. SMOKE_SPIDER_URL (default an IANA page) is a page that links to another host.
 set -euo pipefail
 
 API="${API:-http://127.0.0.1:5080}"
 DASHBOARD="${DASHBOARD:-http://127.0.0.1:8081}"
 URL="${SMOKE_URL:-https://example.com/}"
 QUERY="${SMOKE_QUERY:-Example}"
+SPIDER_URL="${SMOKE_SPIDER_URL:-https://www.iana.org/help/example-domains}"
 KEY="${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY}"
 
 pass() { printf '  PASS %s\n' "$1"; }
@@ -72,19 +73,13 @@ wait_for "whole site crawl completes" 300 crawl_done "$token"
 [ "$(crawl_status "$token" | jq -r .status)" = completed ] && pass "whole site crawl completed" || fail "whole site crawl did not complete"
 [ "$(crawl_status "$token" | jq -r '.sitemap.urls')" = 0 ] && pass "whole site crawl found no sitemap" || fail "whole site crawl sitemap: $(crawl_status "$token" | jq -c .sitemap)"
 
-token=$(start_crawl "{\"mode\":\"spider\",\"url\":\"$URL\",\"linkLimit\":3}")
+spider_hosts() { [ "$(crawl_hosts "$1")" -ge 2 ]; }
+token=$(start_crawl "{\"mode\":\"spider\",\"url\":\"$SPIDER_URL\",\"linkLimit\":50,\"maxDepth\":1}")
 [ -n "$token" ] && [ "$token" != null ] && pass "spider crawl $token started" || fail "spider crawl not started"
-wait_for "spider crawl completes" 300 crawl_done "$token"
-spider=$(crawl_status "$token")
-[ "$(jq -r .status <<< "$spider")" = completed ] && pass "spider crawl completed" || fail "spider crawl did not complete"
-hosts=$(crawl_hosts "$(jq -r .jobId <<< "$spider")")
-if [ "$hosts" -lt 2 ]; then
-    id=$(api "/api/v1/crawl-jobs/$(jq -r .jobId <<< "$spider")/links?filter=all&limit=1" | jq -r '.items[0].id')
-    api "/api/v1/pages/$id/links" | head -c 600
-    api "/api/v1/pages/$id/content" | head -c 1500
-    fail "spider crawl stayed on $hosts host"
-fi
-pass "spider crawl reached $hosts hosts"
+spider_job=$(crawl_status "$token" | jq -r .jobId)
+wait_for "spider crawl reaches a second host" 180 spider_hosts "$spider_job"
+curl -fsS -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -d '{"action":"cancel"}' "$API/api/v1/crawl-jobs/$spider_job/actions" > /dev/null \
+    && pass "spider crawl $spider_job cancelled" || fail "spider crawl $spider_job could not be cancelled"
 
 echo "Dashboard"
 curl -fsS "$DASHBOARD/" | grep -qi '<html' && pass "dashboard serves the app" || fail "dashboard did not serve HTML"

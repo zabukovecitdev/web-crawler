@@ -191,7 +191,8 @@ dotnet test src/SamoBot.Tests --filter "Category=Integration"   # needs Docker
 ```
 
 `scripts/smoke-test.sh` checks a running stack end to end: the API probes, the API key, a crawl of one public page
-(`https://example.com/` by default, `SMOKE_URL` and `SMOKE_QUERY` change it), search, the stored page and its Markdown, and
+(`https://example.com/` by default, `SMOKE_URL` and `SMOKE_QUERY` change it), search, the stored page and its Markdown, the three crawl modes
+through `POST /api/v1/crawls` (the spider check starts at `SMOKE_SPIDER_URL`, an IANA page that links to other hosts), and
 the dashboard with its `/api` proxy. It needs internet access and `DASHBOARD_API_KEY` from `.env`:
 
 ```bash
