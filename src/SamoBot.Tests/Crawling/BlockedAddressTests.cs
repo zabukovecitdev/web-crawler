@@ -100,6 +100,20 @@ public class BlockedAddressTests
     }
 
     [Fact]
+    public async Task ASpiderLinkToAPrivateAddressEndsAsBlockedAddress()
+    {
+        var stub = new StubHttpHandler(_ => throw new HttpRequestException("connect", new BlockedAddressException("10.0.0.1")));
+        var fetcher = new HttpFetcher(new HttpClient(stub), Options.Create(new ChromeRenderingOptions()), Options.Create(new CrawlerNetworkOptions()), TestDirectives.Headers, _time);
+        var url = TestData.Url("http://10.0.0.1/admin") with { Depth = 2, Mode = CrawlMode.Spider };
+
+        await Handler(fetcher, OpenRobots()).Handle(url, default);
+
+        var completed = _frontier.Completed.Should().ContainSingle().Subject;
+        completed.Update.Should().Be(new UrlUpdate(UrlStatus.Disabled, null, 0, "blocked-address", null));
+        AssertPublishedBlocked();
+    }
+
+    [Fact]
     public async Task HttpFetcherTurnsABlockedConnectIntoABlockedResponse()
     {
         var handler = new StubHttpHandler(_ => throw new HttpRequestException("connect", new BlockedAddressException("evil.example")));
