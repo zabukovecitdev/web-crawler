@@ -46,6 +46,13 @@ Compose reads `.env` next to `compose.yaml` (copy `.env.example`).
 | `AUTH_ALLOW_INSECURE_COOKIE` | `true` | `Auth:AllowInsecureCookie` (see [Cookie](#cookie)) |
 | `CHROME_RENDERING_ENABLED` | `false` | `ChromeRendering:Enabled` of the worker |
 
+## Crawl modes
+
+`POST /api/v1/crawls` starts a crawl in one of three modes (`page`, `site`, `spider`); see [ADR 0018](adr/0018-crawl-modes.md).
+A `site` crawl stops at `Crawler:SiteModeMaxUrls` URLs (default 50,000), so one large site cannot fill the frontier. The API reads
+the setting when it creates the job, so set it on the `api` service (environment variable `Crawler__SiteModeMaxUrls`;
+`compose.yaml` does not pass it, add it under `environment:`).
+
 ## Security settings
 
 ### API key

@@ -1,6 +1,6 @@
 # 0018. Crawl modes
 
-Status: Proposed (accepted when the smoke test and the docs of the last work package merge, issue #69)
+Status: Accepted
 
 ## Context
 

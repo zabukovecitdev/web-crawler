@@ -2,7 +2,8 @@
 # Checks a running stack (docker compose up) end to end: the API probes, API auth, a real crawl of one public page,
 # the stored page, its Markdown, search, and the dashboard with its /api proxy.
 #   DASHBOARD_API_KEY=... scripts/smoke-test.sh
-# SMOKE_URL (default https://example.com/) is the page to crawl; SMOKE_QUERY a word it contains.
+# SMOKE_URL (default https://example.com/) is the page to crawl; SMOKE_QUERY a word it contains. The crawl modes checks
+# assume example.com: it has no sitemap and links to a second host (iana.org).
 set -euo pipefail
 
 API="${API:-http://127.0.0.1:5080}"
@@ -25,6 +26,12 @@ wait_for() {
     fail "$description (gave up after ${seconds}s)"
 }
 
+start_crawl() {
+    curl -fsS -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -d "$1" "$API/api/v1/crawls" | jq -r .token
+}
+crawl_status() { api "/api/v1/crawls/$1"; }
+crawl_done() { [ "$(crawl_status "$1" | jq -r .done)" = true ]; }
+crawl_hosts() { api "/api/v1/crawl-jobs/$1/links?filter=all&limit=200" | jq '[.items[].host] | unique | length'; }
 job_status() { api "/api/v1/crawl-jobs/$1/progress" | jq -r .status; }
 job_completed() { [ "$(job_status "$1")" = "Completed" ]; }
 search_hit() { [ "$(api "/api/v1/search?q=$QUERY" | jq '.total')" -ge 1 ]; }
@@ -50,6 +57,28 @@ wait_for "search finds \"$QUERY\"" 120 search_hit
 page=$(api "/api/v1/search?q=$QUERY" | jq -r '.items[0].pageId')
 api "/api/v1/pages/$page" | jq -e '.parsed.title | length > 0' > /dev/null && pass "page $page has a parsed title" || fail "page $page has no parsed title"
 api "/api/v1/pages/$page/markdown" | grep -qi "$QUERY" && pass "page $page converts to Markdown" || fail "page $page Markdown lacks \"$QUERY\""
+
+echo "Crawl modes"
+token=$(start_crawl "{\"mode\":\"page\",\"url\":\"$URL\"}")
+[ -n "$token" ] && [ "$token" != null ] && pass "single page crawl $token started" || fail "single page crawl not started"
+wait_for "single page crawl completes" 300 crawl_done "$token"
+[ "$(crawl_status "$token" | jq -r .status)" = completed ] && pass "single page crawl completed" || fail "single page crawl did not complete"
+markdown=$(crawl_status "$token" | jq -r .result.markdownUrl)
+api "$markdown" | grep -qi "$QUERY" && pass "single page result Markdown contains \"$QUERY\"" || fail "single page Markdown lacks \"$QUERY\""
+
+token=$(start_crawl "{\"mode\":\"site\",\"url\":\"$URL\"}")
+[ -n "$token" ] && [ "$token" != null ] && pass "whole site crawl $token started" || fail "whole site crawl not started"
+wait_for "whole site crawl completes" 300 crawl_done "$token"
+[ "$(crawl_status "$token" | jq -r .status)" = completed ] && pass "whole site crawl completed" || fail "whole site crawl did not complete"
+[ "$(crawl_status "$token" | jq -r '.sitemap.urls')" = 0 ] && pass "whole site crawl found no sitemap" || fail "whole site crawl sitemap: $(crawl_status "$token" | jq -c .sitemap)"
+
+token=$(start_crawl "{\"mode\":\"spider\",\"url\":\"$URL\",\"linkLimit\":3}")
+[ -n "$token" ] && [ "$token" != null ] && pass "spider crawl $token started" || fail "spider crawl not started"
+wait_for "spider crawl completes" 300 crawl_done "$token"
+spider=$(crawl_status "$token")
+[ "$(jq -r .status <<< "$spider")" = completed ] && pass "spider crawl completed" || fail "spider crawl did not complete"
+hosts=$(crawl_hosts "$(jq -r .jobId <<< "$spider")")
+[ "$hosts" -ge 2 ] && pass "spider crawl reached $hosts hosts" || fail "spider crawl stayed on $hosts host"
 
 echo "Dashboard"
 curl -fsS "$DASHBOARD/" | grep -qi '<html' && pass "dashboard serves the app" || fail "dashboard did not serve HTML"
