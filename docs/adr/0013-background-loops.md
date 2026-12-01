@@ -14,6 +14,8 @@ Status: Accepted
 - `JobCompletionHandler` returns 0 on purpose, so the polling loop waits between runs.
 - Stopping the host cancels the waits. That cancellation is expected. The waits suppress it
   (`ConfigureAwaitOptions.SuppressThrowing`), so the loop ends at its next check. The event listener logs it at Debug level.
+- Stopping does not cancel the batch in progress: it finishes unless the shutdown timeout runs out first
+  ([ADR 0017](0017-health-probes-and-shutdown.md)).
 - `CrawlEventListener` listens to the PostgreSQL event channel on one connection and sends each event to the SignalR group of
   its job. When the connection is lost, the listener opens it again after a short wait. A message that is not valid JSON is
   logged and skipped.

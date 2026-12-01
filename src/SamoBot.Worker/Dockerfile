@@ -1,6 +1,7 @@
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 USER $APP_UID
 WORKDIR /app
+EXPOSE 8080
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
@@ -10,6 +11,7 @@ COPY ["src/SamoBot.Analyzers/SamoBot.Analyzers.csproj", "src/SamoBot.Analyzers/"
 COPY ["src/SamoBot.Worker/SamoBot.Worker.csproj", "src/SamoBot.Worker/"]
 COPY ["src/SamoBot.Adapters/SamoBot.Adapters.csproj", "src/SamoBot.Adapters/"]
 COPY ["src/SamoBot.Core/SamoBot.Core.csproj", "src/SamoBot.Core/"]
+COPY ["src/SamoBot.Hosting/SamoBot.Hosting.csproj", "src/SamoBot.Hosting/"]
 RUN dotnet restore "src/SamoBot.Worker/SamoBot.Worker.csproj"
 COPY . .
 WORKDIR "/src/src/SamoBot.Worker"

@@ -6,11 +6,13 @@ using SamoBot.Api.Hubs;
 using SamoBot.Adapters;
 using SamoBot.Adapters.Http;
 using SamoBot.Core;
+using SamoBot.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSamoBotCore();
 builder.Services.AddSamoBotAdapters(builder.Configuration);
+builder.Services.AddSamoBotHealth();
 
 builder.Services.AddSamoBotAuth(builder.Configuration, builder.Environment);
 
@@ -76,5 +78,6 @@ app.UseSamoBotAuthorization();
 
 app.MapControllers();
 app.MapHub<CrawlJobHub>("/hubs/crawl-job");
+app.MapSamoBotHealth();
 
 await app.RunAsync();
