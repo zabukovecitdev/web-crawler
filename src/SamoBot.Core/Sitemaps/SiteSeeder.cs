@@ -9,27 +9,20 @@ public sealed class SiteSeeder(ISitemapStore sitemaps, ISiteSeedStore seeds, ICr
 
     public async Task Begin(CrawlJob job, CancellationToken ct)
     {
-        var host = job.AllowedHosts.Count > 0 ? job.AllowedHosts[0] : null;
-        if (job.Mode != CrawlMode.Site || job.SitemapSeededAt is not null || host is null)
+        if (job.Mode != CrawlMode.Site || job.SitemapSeededAt is not null)
         {
             return;
         }
 
-        if (await sitemaps.RequestRefresh(host, FreshFor, ct))
+        foreach (var host in job.AllowedHosts)
         {
-            await SeedHost(host, ct);
+            await sitemaps.RequestRefresh(host, FreshFor, ct);
         }
     }
 
-    public async Task SeedHost(string host, CancellationToken ct) =>
-        await Announce(await seeds.SeedHost(host, ct), ct);
-
-    public async Task SeedAbandoned(CancellationToken ct) =>
-        await Announce(await seeds.SeedAbandoned(SitemapBatchHandler.MaxAttempts, ct), ct);
-
-    private async Task Announce(IReadOnlyList<SiteSeeded> seeded, CancellationToken ct)
+    public async Task SeedReady(CancellationToken ct)
     {
-        foreach (var site in seeded)
+        foreach (var site in await seeds.SeedReady(SitemapBatchHandler.MaxAttempts, ct))
         {
             await events.Publish(site.CrawlJobId, CrawlEventTypes.SitemapSeeded, new { urls = site.Urls }, ct);
         }

@@ -88,6 +88,18 @@ public class CrawlJobServiceTests
     }
 
     [Fact]
+    public async Task StartOfASiteJobWithFreshSitemapsStillSeedsNothingInTheRequest()
+    {
+        _sitemaps.Fresh = true;
+        _jobs.Add(new CrawlJob { Id = 5, Mode = CrawlMode.Site, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
+
+        await _service.Start(5, default);
+
+        _seeds.Calls.Should().Be(0);
+        _events.Published.Should().NotContain(e => e.EventType == CrawlEventTypes.SitemapSeeded);
+    }
+
+    [Fact]
     public async Task StartOfASpiderJobRequestsNoSitemapWalk()
     {
         AddJob();

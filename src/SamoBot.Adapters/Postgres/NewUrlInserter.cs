@@ -10,7 +10,7 @@ internal static class NewUrlInserter
 {
     private const string InsertSql = $"""
         WITH job AS (
-            SELECT "UseJsRendering", "AllowedHosts"::jsonb AS allowed, "Mode" AS mode,
+            SELECT "UseJsRendering", "AllowedHosts"::jsonb AS allowed,
                    "FollowExternalLinks" AS follow_external, COALESCE("MaxUrls", 2147483647) AS max_urls
             FROM "{TableNames.CrawlJobs}" WHERE "Id" = @JobId
         ),
@@ -22,7 +22,7 @@ internal static class NewUrlInserter
         fresh AS (
             SELECT DISTINCT ON (i.normalized) i.*
             FROM incoming i, job
-            WHERE (jsonb_exists(job.allowed, i.host) OR job.follow_external OR (job.mode = 'Page' AND i.depth = 0))
+            WHERE (jsonb_exists(job.allowed, i.host) OR job.follow_external)
               AND NOT EXISTS (SELECT 1 FROM "{TableNames.DiscoveredUrls}" d
                               WHERE d."CrawlJobId" = @JobId AND d."NormalizedUrl" = i.normalized)
             ORDER BY i.normalized, i.ord

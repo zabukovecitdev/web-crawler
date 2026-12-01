@@ -44,11 +44,23 @@ public sealed record Redirected(string TargetUrl) : CrawlOutcome
     public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now)
     {
         var target = ResolveTarget(url);
-        return Disable(url, Reason, target) with { AllowedHost = SeedAlias(url, target) };
+        return Disable(url, Reason, target) with { AllowedHost = HostToAllow(url, target) };
     }
 
-    private static string? SeedAlias(ClaimedUrl url, NewUrl? target) =>
-        url.Depth == 0 && target is not null && IsWwwVariant(url.Host, target.Host) ? target.Host : null;
+    private static string? HostToAllow(ClaimedUrl url, NewUrl? target)
+    {
+        if (target is null || url.Depth != 0)
+        {
+            return null;
+        }
+
+        return url.Mode switch
+        {
+            CrawlMode.Page => target.Host,
+            CrawlMode.Site when IsWwwVariant(url.Host, target.Host) => target.Host,
+            _ => null
+        };
+    }
 
     private static bool IsWwwVariant(string host, string other) =>
         !string.Equals(host, other, StringComparison.OrdinalIgnoreCase)

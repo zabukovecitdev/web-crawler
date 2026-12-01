@@ -1,4 +1,5 @@
 using SamoBot.Core.Common;
+using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
 
 namespace SamoBot.Core.Sitemaps;
@@ -19,14 +20,14 @@ public sealed class SitemapBatchHandler(ISitemapStore store, SitemapRefresher re
         }
 
         var claim = await store.ClaimNext(Lease, ct);
-        if (claim is null)
-        {
-            await siteSeeder.SeedAbandoned(ct);
-            return 0;
-        }
+        var handled = claim is null ? 0 : await Refresh(claim, ct);
+        await siteSeeder.SeedReady(ct);
+        return handled;
+    }
 
+    private async Task<int> Refresh(SitemapClaim claim, CancellationToken ct)
+    {
         await refresher.Refresh(claim, ct);
-        await siteSeeder.SeedHost(claim.Host, ct);
         return 1;
     }
 }

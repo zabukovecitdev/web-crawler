@@ -69,10 +69,10 @@ public sealed class CrawlJobService(
             return started;
         }
 
+        await siteSeeder.Begin(job, ct);
         await frontier.AddSeeds(job.Id, job.ToSeedUrls(), ct);
         await jobs.Save(job, ct);
         await events.Publish(id, CrawlEventTypes.JobStarted, new { }, ct);
-        await siteSeeder.Begin(job, ct);
         return Result.Ok();
     }
 

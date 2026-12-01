@@ -14,27 +14,27 @@ public class SiteSeederTests
     private SiteSeeder Seeder => new(_sitemaps, _seeds, _events);
 
     private static CrawlJob Job(CrawlMode mode, DateTimeOffset? seededAt = null) =>
-        new() { Id = 7, Mode = mode, AllowedHosts = ["a.example"], SitemapSeededAt = seededAt };
+        new() { Id = 7, Mode = mode, AllowedHosts = ["a.example", "www.a.example"], SitemapSeededAt = seededAt };
 
     [Fact]
-    public async Task BeginRequestsAWalkForTheHostOfASiteJobAndWaitsForIt()
+    public async Task BeginRequestsAWalkForEveryAllowedHostAndNeverSeedsInTheRequest()
     {
         await Seeder.Begin(Job(CrawlMode.Site), default);
 
-        _sitemaps.Requested.Should().Equal("a.example");
-        _seeds.Hosts.Should().BeEmpty();
+        _sitemaps.Requested.Should().Equal("a.example", "www.a.example");
+        _seeds.Calls.Should().Be(0);
         _events.Published.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task BeginSeedsAtOnceWhenTheSitemapsWereReadRecently()
+    public async Task BeginDoesNotSeedWhenTheSitemapsWereReadRecentlyEither()
     {
         _sitemaps.Fresh = true;
 
         await Seeder.Begin(Job(CrawlMode.Site), default);
 
-        _seeds.Hosts.Should().Equal("a.example");
-        _events.Published.Should().ContainSingle(e => e.JobId == 7 && e.EventType == CrawlEventTypes.SitemapSeeded);
+        _seeds.Calls.Should().Be(0);
+        _events.Published.Should().BeEmpty();
     }
 
     [Theory]
@@ -49,19 +49,11 @@ public class SiteSeederTests
     }
 
     [Fact]
-    public async Task SeedHostPublishesOneEventPerSeededJob()
+    public async Task SeedReadyPublishesOneEventPerSeededJob()
     {
-        await Seeder.SeedHost("a.example", default);
+        await Seeder.SeedReady(default);
 
+        _seeds.Calls.Should().Be(1);
         _events.Published.Should().ContainSingle(e => e.JobId == 7 && e.EventType == CrawlEventTypes.SitemapSeeded);
-    }
-
-    [Fact]
-    public async Task SeedAbandonedPublishesTheEventsOfTheJobsItSeeded()
-    {
-        await Seeder.SeedAbandoned(default);
-
-        _seeds.AbandonedCalls.Should().Be(1);
-        _events.Published.Should().ContainSingle(e => e.EventType == CrawlEventTypes.SitemapSeeded);
     }
 }

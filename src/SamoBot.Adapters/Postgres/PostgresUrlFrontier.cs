@@ -35,11 +35,11 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         )
         UPDATE "{TableNames.DiscoveredUrls}" u
         SET "Status" = 'InFlight', "LeaseUntil" = @Now + make_interval(secs => @LeaseSeconds), "StatusUpdatedAt" = @Now
-        FROM picked p
-        WHERE p."Id" = u."Id"
+        FROM picked p, "{TableNames.CrawlJobs}" j
+        WHERE p."Id" = u."Id" AND j."Id" = u."CrawlJobId"
           AND (u."Status" = 'Idle' OR (u."Status" = 'InFlight' AND u."LeaseUntil" < @Now))
         RETURNING u."Id", u."CrawlJobId", u."Host", u."Url", u."NormalizedUrl", u."Depth", u."FailCount",
-                  u."UseJsRendering", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures"
+                  u."UseJsRendering", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."Mode"
         """;
 
     private const string InsertFetchSql = $"""
@@ -78,9 +78,15 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         """;
 
     private const string AllowHostSql = $"""
-        UPDATE "{TableNames.CrawlJobs}"
-        SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text
-        WHERE "Id" = @JobId AND "Mode" = 'Site' AND NOT jsonb_exists("AllowedHosts"::jsonb, @Host)
+        WITH allowed AS (
+            UPDATE "{TableNames.CrawlJobs}"
+            SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text, "SitemapSeededAt" = NULL
+            WHERE "Id" = @JobId AND NOT jsonb_exists("AllowedHosts"::jsonb, @Host)
+            RETURNING "Mode"
+        )
+        INSERT INTO "{TableNames.SitemapRequests}" ("Host", "RequestedAt")
+        SELECT @Host, @Now FROM allowed WHERE "Mode" = 'Site'
+        ON CONFLICT ("Host") DO NOTHING
         """;
 
     private const string RequeueSql = $"""
@@ -134,7 +140,7 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
 
         if (update.AllowedHost is not null)
         {
-            var command = new CommandDefinition(AllowHostSql, new { JobId = url.CrawlJobId, Host = update.AllowedHost }, transaction, cancellationToken: ct);
+            var command = new CommandDefinition(AllowHostSql, new { JobId = url.CrawlJobId, Host = update.AllowedHost, Now = now }, transaction, cancellationToken: ct);
             await connection.ExecuteAsync(command);
         }
 

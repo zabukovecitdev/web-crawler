@@ -31,21 +31,24 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
 
     private PostgresSiteSeedStore Seeds => new(postgres.DataSource, _time);
 
-    private static SitemapWalkResult Urls(int count)
+    private static SitemapWalkResult Urls(int count, string host = Host)
     {
-        var entries = Enumerable.Range(0, count).Select(i => new SitemapEntry($"https://a.example/p{i}", $"https://a.example/p{i}", null)).ToList();
-        var file = new SitemapFile(Host, "https://a.example/s.xml", null, SitemapKind.UrlSet, count, TestData.Now);
+        var entries = Enumerable.Range(0, count).Select(i => new SitemapEntry($"https://{host}/p{i}", $"https://{host}/p{i}", null)).ToList();
+        var file = new SitemapFile(host, $"https://{host}/s.xml", null, SitemapKind.UrlSet, count, TestData.Now);
         return new SitemapWalkResult([new SitemapFileContent(file, entries)], false);
     }
 
-    private async Task Walked(int count)
+    private async Task Walked(int count, string host = Host)
     {
-        await Store.Enqueue(Host, default);
+        await Store.Enqueue(host, default);
         var claim = (await Store.ClaimNext(Lease, default))!;
-        await Store.Complete(claim, Urls(count), default);
+        await Store.Complete(claim, Urls(count, host), default);
     }
 
-    private Task<int> SiteJob() => PostgresTestData.InsertModeJob(postgres.DataSource, "Site");
+    private Task<int> SiteJob(string allowedHosts = """["a.example"]""") =>
+        PostgresTestData.InsertModeJob(postgres.DataSource, "Site", allowedHosts);
+
+    private Task<IReadOnlyList<SiteSeeded>> SeedReady() => Seeds.SeedReady(SitemapBatchHandler.MaxAttempts, default);
 
     private Task<int> Discovered(int jobId) => PostgresTestData.Scalar<int>(
         postgres.DataSource, """SELECT count(*)::int FROM "DiscoveredUrls" WHERE "CrawlJobId" = @jobId AND "Depth" = 0""", new { jobId });
@@ -56,12 +59,12 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
         (await new PostgresCrawlJobRepository(postgres.DataSource).Find(jobId, default))!;
 
     [Fact]
-    public async Task SeedHostInsertsTheSitemapUrlsAsDepthZeroAndMarksTheJobSeeded()
+    public async Task SeedReadyInsertsTheSitemapUrlsAsDepthZeroAndMarksTheJobSeeded()
     {
         await Walked(3);
         var jobId = await SiteJob();
 
-        var seeded = await Seeds.SeedHost(Host, default);
+        var seeded = await SeedReady();
 
         seeded.Should().Equal(new SiteSeeded(jobId, 3));
         (await Discovered(jobId)).Should().Be(3);
@@ -70,54 +73,67 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SeedHostInsertsEverythingInChunks()
+    public async Task SeedReadyInsertsEverythingInChunks()
     {
         await Walked(5001);
         var jobId = await SiteJob();
 
-        await Seeds.SeedHost(Host, default);
+        await SeedReady();
 
         (await Discovered(jobId)).Should().Be(5001);
     }
 
     [Fact]
-    public async Task SeedHostKeepsToTheUrlCapOfTheJobButCountsWhatTheSitemapHeld()
+    public async Task SeedReadyKeepsToTheUrlCapOfTheJobButCountsWhatTheSitemapHeld()
     {
         await Walked(5);
         var jobId = await SiteJob();
         await PostgresTestData.Scalar<int>(postgres.DataSource, """UPDATE "CrawlJobs" SET "MaxUrls" = 2 WHERE "Id" = @jobId RETURNING 1""", new { jobId });
 
-        await Seeds.SeedHost(Host, default);
+        await SeedReady();
 
         (await Discovered(jobId)).Should().Be(2);
         (await Reloaded(jobId)).SitemapUrlCount.Should().Be(5);
     }
 
     [Fact]
-    public async Task SeedHostOfAHostWithoutASitemapSeedsZeroUrls()
+    public async Task SeedReadyOfAHostWhoseWalkFoundNothingSeedsZeroUrls()
     {
+        await Store.Enqueue(Host, default);
+        await Store.Complete((await Store.ClaimNext(Lease, default))!, new SitemapWalkResult([], false), default);
         var jobId = await SiteJob();
 
-        var seeded = await Seeds.SeedHost(Host, default);
+        var seeded = await SeedReady();
 
         seeded.Should().Equal(new SiteSeeded(jobId, 0));
         (await Reloaded(jobId)).SitemapSeededAt.Should().NotBeNull();
     }
 
     [Fact]
-    public async Task SeedHostSeedsEveryRunningSiteJobOfTheHostOnce()
+    public async Task SeedReadySeedsEveryRunningSiteJobOnceAndNeverASpiderJob()
     {
         await Walked(2);
         var first = await SiteJob();
         var second = await SiteJob();
         var spider = await PostgresTestData.InsertModeJob(postgres.DataSource, "Spider");
 
-        var seeded = await Seeds.SeedHost(Host, default);
-        var again = await Seeds.SeedHost(Host, default);
+        var seeded = await SeedReady();
+        var again = await SeedReady();
 
         seeded.Select(s => s.CrawlJobId).Should().Equal(first, second);
         again.Should().BeEmpty();
         (await Discovered(spider)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ASiteJobWhoseHostFinishedBeforeTheJobExistedIsSeededByTheNextRun()
+    {
+        await Walked(2);
+        var jobId = await SiteJob();
+
+        var seeded = await SeedReady();
+
+        seeded.Should().Equal(new SiteSeeded(jobId, 2));
     }
 
     [Fact]
@@ -126,25 +142,67 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
         var jobId = await SiteJob();
 
         (await Finished()).Should().BeEmpty();
-        await Seeds.SeedHost(Host, default);
+        await Walked(0);
+        await SeedReady();
 
         (await Finished()).Should().Equal(jobId);
     }
 
     [Fact]
-    public async Task SeedAbandonedSeedsZeroForAHostWhoseWalkGaveUp()
+    public async Task SeedReadyWaitsForAHostThatHasNoRequestOrAWalkInProgress()
+    {
+        await SiteJob();
+
+        (await SeedReady()).Should().BeEmpty();
+        await Store.Enqueue(Host, default);
+        await Store.ClaimNext(Lease, default);
+
+        (await SeedReady()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SeedReadySeedsZeroForAHostWhoseWalkGaveUp()
     {
         var jobId = await SiteJob();
         await Store.Enqueue(Host, default);
         await PostgresTestData.Scalar<int>(
             postgres.DataSource, """UPDATE "SitemapRequests" SET "Attempts" = @attempts RETURNING 1""", new { attempts = SitemapBatchHandler.MaxAttempts - 1 });
 
-        (await Seeds.SeedAbandoned(SitemapBatchHandler.MaxAttempts, default)).Should().BeEmpty();
+        (await SeedReady()).Should().BeEmpty();
         await PostgresTestData.Scalar<int>(
             postgres.DataSource, """UPDATE "SitemapRequests" SET "Attempts" = @attempts RETURNING 1""", new { attempts = SitemapBatchHandler.MaxAttempts });
-        var seeded = await Seeds.SeedAbandoned(SitemapBatchHandler.MaxAttempts, default);
+        var seeded = await SeedReady();
 
         seeded.Should().Equal(new SiteSeeded(jobId, 0));
+    }
+
+    [Fact]
+    public async Task AWorkerThatLostItsLeaseSeedsNothingAndTheOwnerOfTheLeaseDoes()
+    {
+        var jobId = await SiteJob();
+        await Store.Enqueue(Host, default);
+        var stale = (await Store.ClaimNext(Lease, default))!;
+        _time.Advance(Lease + TimeSpan.FromMinutes(1));
+        var owner = (await Store.ClaimNext(Lease, default))!;
+
+        (await Store.Complete(stale, Urls(3), default)).Should().BeFalse();
+        (await SeedReady()).Should().BeEmpty();
+        (await Store.Complete(owner, Urls(3), default)).Should().BeTrue();
+
+        (await SeedReady()).Should().Equal(new SiteSeeded(jobId, 3));
+    }
+
+    [Fact]
+    public async Task ASiteJobWithTwoAllowedHostsIsSeededOnlyWhenBothWereWalkedAndGetsTheUrlsOfBoth()
+    {
+        var jobId = await SiteJob("""["a.example","www.a.example"]""");
+        await Walked(2);
+
+        (await SeedReady()).Should().BeEmpty();
+        await Walked(3, "www.a.example");
+
+        (await SeedReady()).Should().Equal(new SiteSeeded(jobId, 5));
+        (await Discovered(jobId)).Should().Be(5);
     }
 
     [Fact]

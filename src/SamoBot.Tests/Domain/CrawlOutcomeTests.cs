@@ -61,12 +61,13 @@ public class CrawlOutcomeTests
         update.NewUrl.Should().BeNull();
     }
 
-    private static ClaimedUrl SeedOn(string host) => Url() with { Host = host, Url = $"https://{host}/", Depth = 0 };
+    private static ClaimedUrl SeedOn(string host, CrawlMode mode = CrawlMode.Site) =>
+        Url() with { Host = host, Url = $"https://{host}/", Depth = 0, Mode = mode };
 
     [Theory]
     [InlineData("example.com", "https://www.example.com/", "www.example.com")]
     [InlineData("www.example.com", "https://example.com/", "example.com")]
-    public void ARedirectOfASeedToTheWwwVariantOfItsHostNamesTheHostToAllow(string host, string target, string expected)
+    public void ARedirectOfASiteSeedToTheWwwVariantOfItsHostNamesTheHostToAllow(string host, string target, string expected)
     {
         var update = new Redirected(target).ToUpdate(SeedOn(host), Now);
 
@@ -77,7 +78,7 @@ public class CrawlOutcomeTests
     [InlineData("example.com", "https://other.example/")]
     [InlineData("example.com", "https://www.other.example/")]
     [InlineData("example.com", "https://example.com/en")]
-    public void ARedirectOfASeedAnywhereElseNamesNoHostToAllow(string host, string target)
+    public void ARedirectOfASiteSeedAnywhereElseNamesNoHostToAllow(string host, string target)
     {
         var update = new Redirected(target).ToUpdate(SeedOn(host), Now);
 
@@ -88,6 +89,22 @@ public class CrawlOutcomeTests
     public void ARedirectOfADeeperUrlToTheWwwVariantNamesNoHostToAllow()
     {
         var update = new Redirected("https://www.a.example/").ToUpdate(SeedOn("a.example") with { Depth = 1 }, Now);
+
+        update.AllowedHost.Should().BeNull();
+    }
+
+    [Fact]
+    public void ARedirectOfAPageSeedNamesTheHostItGoesToWhateverItIs()
+    {
+        var update = new Redirected("https://other.example/").ToUpdate(SeedOn("example.com", CrawlMode.Page), Now);
+
+        update.AllowedHost.Should().Be("other.example");
+    }
+
+    [Fact]
+    public void ARedirectOfASpiderSeedNamesNoHostToAllow()
+    {
+        var update = new Redirected("https://www.example.com/").ToUpdate(SeedOn("example.com", CrawlMode.Spider), Now);
 
         update.AllowedHost.Should().BeNull();
     }

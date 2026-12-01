@@ -202,27 +202,15 @@ public class SitemapRefresherTests
     }
 
     [Fact]
-    public async Task BatchHandlerSeedsTheSiteJobsOfTheHostAfterTheRefresh()
+    public async Task BatchHandlerSeedsTheReadyJobsOnEveryRunWhetherOrNotAHostWasClaimed()
     {
         _store.Claims.Enqueue(Host);
         var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
 
         await handler.HandleBatch(default);
-
-        _seeds.Hosts.Should().Equal(Host);
-    }
-
-    [Fact]
-    public async Task BatchHandlerSeedsAbandonedHostsOnlyWhenThereIsNothingToClaim()
-    {
-        _store.Claims.Enqueue(Host);
-        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
-
         await handler.HandleBatch(default);
-        _seeds.AbandonedCalls.Should().Be(0);
 
-        await handler.HandleBatch(default);
-        _seeds.AbandonedCalls.Should().Be(1);
+        _seeds.Calls.Should().Be(2);
     }
 
     [Fact]

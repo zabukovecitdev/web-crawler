@@ -5,19 +5,12 @@ namespace SamoBot.Tests.Fakes;
 
 public sealed class FakeSiteSeedStore : ISiteSeedStore
 {
-    public List<string> Hosts { get; } = [];
-    public int AbandonedCalls { get; private set; }
+    public int Calls { get; private set; }
     public IReadOnlyList<SiteSeeded> Seeded { get; set; } = [];
 
-    public Task<IReadOnlyList<SiteSeeded>> SeedHost(string host, CancellationToken ct)
+    public Task<IReadOnlyList<SiteSeeded>> SeedReady(int maxAttempts, CancellationToken ct)
     {
-        Hosts.Add(host);
-        return Task.FromResult(Seeded);
-    }
-
-    public Task<IReadOnlyList<SiteSeeded>> SeedAbandoned(int maxAttempts, CancellationToken ct)
-    {
-        AbandonedCalls++;
+        Calls++;
         return Task.FromResult(Seeded);
     }
 }

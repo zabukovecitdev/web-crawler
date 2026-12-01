@@ -11,6 +11,8 @@ public sealed record ClaimedUrl
     public required int FailCount { get; init; }
     public required bool UseJsRendering { get; init; }
 
+    public CrawlMode Mode { get; init; } = CrawlMode.Spider;
+
     public int CrawlDelayMs { get; init; } = 1000;
 
     public DateTimeOffset? HeldUntil { get; init; }

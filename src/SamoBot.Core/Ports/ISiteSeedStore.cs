@@ -4,7 +4,5 @@ namespace SamoBot.Core.Ports;
 
 public interface ISiteSeedStore
 {
-    Task<IReadOnlyList<SiteSeeded>> SeedHost(string host, CancellationToken ct);
-
-    Task<IReadOnlyList<SiteSeeded>> SeedAbandoned(int maxAttempts, CancellationToken ct);
+    Task<IReadOnlyList<SiteSeeded>> SeedReady(int maxAttempts, CancellationToken ct);
 }
