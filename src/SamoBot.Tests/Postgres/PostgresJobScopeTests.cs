@@ -46,13 +46,13 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task APageJobStoresAUrlOfAnotherHostAtDepthZeroOnly()
+    public async Task APageJobDropsAUrlOfAnotherHostUnlessARedirectAllowedItsHost()
     {
         var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Page");
 
-        await Frontier().AddSeeds(job, [Url(job, "https://www.a.example/", 0), Url(job, "https://other.example/x", 1)], default);
+        await Frontier().AddSeeds(job, [Url(job, "https://a.example/", 0), Url(job, "https://www.a.example/", 0)], default);
 
-        (await Stored()).Should().Equal("https://www.a.example/");
+        (await Stored()).Should().Equal("https://a.example/");
     }
 
     [Fact]

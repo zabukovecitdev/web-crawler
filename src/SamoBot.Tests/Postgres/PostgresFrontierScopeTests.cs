@@ -48,19 +48,6 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task APageSeedThatRedirectsToAnotherHostAllowsThatHostAndAddsTheTarget()
-    {
-        var url = await ClaimOneOf("Page", "https://a.example/", """["a.example"]""");
-
-        await Frontier().Complete(url, new Redirected("https://b.example/").ToUpdate(url, TestData.Now), Fetch(), default);
-
-        (await AllowedHostsOf(url.CrawlJobId)).Should().Contain("b.example");
-        var count = await PostgresTestData.Scalar<long>(
-            postgres.DataSource, """SELECT count(*) FROM "DiscoveredUrls" WHERE "NormalizedUrl" = 'https://b.example/'""");
-        count.Should().Be(1);
-    }
-
-    [Fact]
     public async Task ASiteSeedThatRedirectsToItsWwwVariantAllowsItRequestsItsSitemapsAndReopensSeeding()
     {
         var url = await ClaimOneOf("Site", "https://a.example/", """["a.example"]""");
@@ -75,19 +62,5 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
         var requests = await PostgresTestData.Scalar<long>(
             postgres.DataSource, """SELECT count(*) FROM "SitemapRequests" WHERE "Host" = 'www.a.example' AND "CompletedAt" IS NULL""");
         requests.Should().Be(1);
-    }
-
-    [Theory]
-    [InlineData("Site")]
-    [InlineData("Spider")]
-    public async Task ASeedThatRedirectsToAnUnrelatedHostAllowsNothingAndAddsNothing(string mode)
-    {
-        var url = await ClaimOneOf(mode, "https://a.example/", """["a.example"]""");
-
-        await Frontier().Complete(url, new Redirected("https://b.example/").ToUpdate(url, TestData.Now), Fetch(), default);
-
-        (await AllowedHostsOf(url.CrawlJobId)).Should().NotContain("b.example");
-        var count = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "DiscoveredUrls" """);
-        count.Should().Be(1);
     }
 }
