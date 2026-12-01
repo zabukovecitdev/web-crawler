@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingRows } from '@/components/shared/States'
 import { Button } from '@/components/ui/button'
-import { RequestCrawlDialog } from '@/features/crawl/RequestCrawlDialog'
+import { NewCrawlDialog } from '@/features/crawl/NewCrawlDialog'
 import { formatDate, formatMs, formatNumber } from '@/lib/format'
 import type { SiteDetail } from '@/types/api'
 import { SectionTabs } from './SectionTabs'
@@ -72,7 +72,7 @@ function SiteHeading({ site }: { site: SiteDetail }) {
           Crawl again
         </Button>
       </div>
-      <RequestCrawlDialog open={dialog} onOpenChange={setDialog} initialUrl={`https://${site.host}`} />
+      <NewCrawlDialog open={dialog} onOpenChange={setDialog} initialUrl={`https://${site.host}`} />
     </div>
   )
 }

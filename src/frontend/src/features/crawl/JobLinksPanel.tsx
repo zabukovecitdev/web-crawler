@@ -107,7 +107,7 @@ export function JobLinksPanel({ job }: { job: CrawlJobDto }) {
           <Pager total={links.data.total} offset={offset} limit={PAGE_SIZE} shown={links.data.items.length} onChange={setOffset} />
         </>
       ) : null}
-      <NewCrawlForLinkDialog job={job} link={asNewCrawl} onClose={() => setAsNewCrawl(null)} />
+      <NewCrawlForLinkDialog link={asNewCrawl} onClose={() => setAsNewCrawl(null)} />
     </div>
   )
 }

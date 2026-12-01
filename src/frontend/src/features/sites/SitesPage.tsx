@@ -4,7 +4,7 @@ import { EmptyState, ErrorState, LoadingRows } from '@/components/shared/States'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { RequestCrawlDialog } from '@/features/crawl/RequestCrawlDialog'
+import { NewCrawlDialog } from '@/features/crawl/NewCrawlDialog'
 import { formatNumber } from '@/lib/format'
 import { Pager } from './Pager'
 import { SitesStats } from './SitesStats'
@@ -84,7 +84,7 @@ export function SitesPage() {
               }}
               className="w-full sm:w-60"
             />
-            <Button onClick={() => setDialog(true)}>Request crawl</Button>
+            <Button onClick={() => setDialog(true)}>New crawl</Button>
           </>
         }
       />
@@ -104,7 +104,7 @@ export function SitesPage() {
           onRequest={() => setDialog(true)}
         />
       </Card>
-      <RequestCrawlDialog open={dialog} onOpenChange={setDialog} />
+      <NewCrawlDialog open={dialog} onOpenChange={setDialog} />
     </div>
   )
 }
