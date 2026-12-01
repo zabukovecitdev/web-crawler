@@ -7,7 +7,7 @@ import { formatNumber } from '@/lib/format'
 import type { CrawlMode } from '@/types/api'
 import { NumberField, RenderingToggle, UrlField } from './ModeFields'
 import { createCrawl, crawlKeys, errorMessage } from './crawl-api'
-import { buildCrawlRequest, DEFAULT_SETTINGS, hasErrors, modeInfo, SITE_PAGE_CAP, validateSettings, type CrawlSettings, type SettingsErrors } from './crawl-modes'
+import { buildCrawlRequest, DEFAULT_SETTINGS, DEPTH, hasErrors, LINK_LIMIT, modeInfo, SITE_PAGE_CAP, validateSettings, type CrawlSettings, type SettingsErrors } from './crawl-modes'
 
 function useStartCrawl(onDone: () => void) {
   const navigate = useNavigate()
@@ -33,8 +33,8 @@ function ModeExtras({ mode, settings, errors, disabled, onChange }: ExtraProps) 
   }
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <NumberField id="crawl-limit" label="Link limit" hint="Stops after this many links, 1 to 10,000." value={settings.linkLimit} error={errors.linkLimit} disabled={disabled} onChange={(linkLimit) => onChange({ linkLimit })} />
-      <NumberField id="crawl-depth" label="Depth" hint="Links away from the first page, 1 to 10." value={settings.maxDepth} error={errors.maxDepth} disabled={disabled} onChange={(maxDepth) => onChange({ maxDepth })} />
+      <NumberField id="crawl-limit" label="Link limit" hint={`Stops after this many links, ${formatNumber(LINK_LIMIT.min)} to ${formatNumber(LINK_LIMIT.max)}.`} value={settings.linkLimit} error={errors.linkLimit} disabled={disabled} onChange={(linkLimit) => onChange({ linkLimit })} />
+      <NumberField id="crawl-depth" label="Depth" hint={`Links away from the first page, ${DEPTH.min} to ${DEPTH.max}.`} value={settings.maxDepth} error={errors.maxDepth} disabled={disabled} onChange={(maxDepth) => onChange({ maxDepth })} />
     </div>
   )
 }

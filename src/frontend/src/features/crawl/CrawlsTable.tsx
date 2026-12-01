@@ -6,6 +6,7 @@ import type { CrawlJobDto } from '@/types/api'
 import { groupOf } from './crawl-groups'
 import { JobLinksPanel } from './JobLinksPanel'
 import { JobStatusBadge } from './JobStatusBadge'
+import { ModeBadge } from './ModeBadge'
 import { JobSteps } from './JobSteps'
 import { jobHeadline, jobSteps } from './link-format'
 import { RecrawlActions } from './RecrawlActions'
@@ -28,6 +29,7 @@ function Summary({ job }: { job: CrawlJobDto }) {
           {job.host}
         </Link>
         <JobStatusBadge status={job.status} />
+        <ModeBadge mode={job.mode} />
         <span className="readout text-[13px] text-muted-foreground">
           #{job.id} · {whenText(job)}
         </span>

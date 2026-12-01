@@ -1,4 +1,5 @@
 import { FileText, Map, Network, type LucideIcon } from 'lucide-react'
+import { formatNumber } from '@/lib/format'
 import type { CrawlMode, CreateCrawlRequest } from '@/types/api'
 
 export type ModeInfo = { mode: CrawlMode; icon: LucideIcon; title: string; line: string; submit: string }
@@ -38,7 +39,7 @@ export function validateUrl(value: string): string | null {
 function validateRange(value: string, label: string, range: { min: number; max: number }): string | null {
   const number = Number(value)
   const valid = value.trim() !== '' && Number.isInteger(number) && number >= range.min && number <= range.max
-  return valid ? null : `${label} must be a whole number from ${range.min.toLocaleString('en-US')} to ${range.max.toLocaleString('en-US')}.`
+  return valid ? null : `${label} must be a whole number from ${formatNumber(range.min)} to ${formatNumber(range.max)}.`
 }
 
 export function validateSettings(mode: CrawlMode, settings: CrawlSettings): SettingsErrors {
