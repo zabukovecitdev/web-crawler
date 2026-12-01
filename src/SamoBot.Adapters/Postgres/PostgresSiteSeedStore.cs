@@ -111,10 +111,5 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
 
     private sealed record SeedTarget(int JobId, string Host, DateTimeOffset Now);
 
-    private sealed record ChunkRow
-    {
-        public long Id { get; init; }
-        public string Loc { get; init; } = string.Empty;
-        public string NormalizedLoc { get; init; } = string.Empty;
-    }
+    private sealed record ChunkRow(long Id, string Loc, string NormalizedLoc);
 }
