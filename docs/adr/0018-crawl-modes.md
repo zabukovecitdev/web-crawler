@@ -18,8 +18,14 @@ and nothing else decides a limit.
 | `Site` | every page of one host | same host | none | `Crawler:SiteModeMaxUrls` (50,000) | false |
 | `Spider` | exploring outward | same host and other hosts | `maxDepth` (3, at most 10) | `linkLimit` (500, at most 10,000) | true |
 
-- **Site follows same-host links as well as sitemap URLs.** A site without a sitemap still gets crawled. The sitemap seeding
-  itself is a later work package (WP3).
+- **Site follows same-host links as well as sitemap URLs.** A site without a sitemap still gets crawled.
+- **Site seeds from the sitemaps** (`SiteSeeder`, `PostgresSiteSeedStore`). Starting a Site job requests a sitemap walk of its host
+  (`ISitemapStore.RequestRefresh`, an upsert that the next loop run claims; a walk already running is left alone). When the host's
+  sitemaps were read less than 24 hours ago, the job is seeded at once. After `SitemapRefresher` completes a host, every running
+  Site job on that host with `SitemapSeededAt` NULL gets the sitemap URLs as depth-0 URLs, in chunks of 5,000 through
+  `NewUrlInserter` (the cap still applies), and `SitemapSeededAt` and `SitemapUrlCount` are set in the same transaction. A host
+  with no sitemap seeds 0 URLs, and so does a host whose walk used all `SitemapBatchHandler.MaxAttempts` (found by the loop when it
+  has nothing to claim), so a Site job never waits for ever. `CompleteSql` does not complete a Site job that is not seeded.
 - **Spider follows links to other hosts.** Same-host and other-host links count against one link limit. Politeness, robots.txt
   and the connect-time address check (ADR 0002) apply per host as before, so a link to `http://10.0.0.1/` ends as `blocked-address`.
 - **Page follows a redirect to another host** (for example `http://site` to `https://www.site`), but only a redirect: depth 0, at
@@ -36,7 +42,7 @@ jobs exist. The dashboard keeps its numeric routes, and the status response carr
 - `POST /api/v1/crawls` answers `202` with the token and a `Location` header. `linkLimit` and `maxDepth` belong to `spider` only.
 - `GET /api/v1/crawls/{token}` always answers `200` (never `202`), with `Retry-After: 2` while the crawl is not done, and `404` for
   an unknown token. A client has one code path.
-- Status words: `queued`, `discovering` (Site only, while its sitemaps are read; filled by WP3), `running`, `completed`, `failed`,
+- Status words: `queued`, `discovering` (Site only, while its sitemaps are read), `running`, `completed`, `failed`,
   `cancelled`. A Page crawl that completes with no stored page is `failed`, and `error` holds the reason in one sentence.
 
 ## Alternatives considered

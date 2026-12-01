@@ -37,6 +37,7 @@ public static class AdaptersServiceCollectionExtensions
         .AddSingleton<IRobotsStore, PostgresRobotsStore>()
         .AddSingleton<ISitemapStore, PostgresSitemapStore>()
         .AddSingleton<ISitemapReader, PostgresSitemapReader>()
+        .AddSingleton<ISiteSeedStore, PostgresSiteSeedStore>()
         .AddSingleton<IHostAddressCache>(provider => new MemoryHostAddressCache(ActivatorUtilities.CreateInstance<PostgresHostAddressCache>(provider)))
         .AddSingleton<ICrawlEventPublisher, PostgresCrawlEventPublisher>();
 

@@ -15,6 +15,8 @@ public sealed class CrawlJob
     public CrawlMode Mode { get; init; } = CrawlMode.Spider;
     public bool FollowExternalLinks { get; init; }
     public Guid Token { get; init; }
+    public DateTimeOffset? SitemapSeededAt { get; init; }
+    public int? SitemapUrlCount { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
     public CrawlJobStatus Status { get; private set; } = CrawlJobStatus.Pending;

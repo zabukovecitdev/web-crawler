@@ -18,6 +18,15 @@ public sealed class FakeSitemapStore : ISitemapStore
         return Task.CompletedTask;
     }
 
+    public bool Fresh { get; set; }
+    public List<string> Requested { get; } = [];
+
+    public Task<bool> RequestRefresh(string host, TimeSpan maxAge, CancellationToken ct)
+    {
+        Requested.Add(host);
+        return Task.FromResult(Fresh);
+    }
+
     public Task Enqueue(string host, CancellationToken ct) => Task.CompletedTask;
 
     public Task<SitemapClaim?> ClaimNext(TimeSpan lease, CancellationToken ct) =>

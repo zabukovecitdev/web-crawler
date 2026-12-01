@@ -16,6 +16,7 @@ public class SitemapRefresherTests
     private readonly FakeTimeProvider _time = new(TestData.Now);
     private readonly FakeSitemapSource _source = new();
     private readonly FakeSitemapStore _store = new();
+    private readonly FakeSiteSeedStore _seeds = new();
 
     private SitemapRefresher Build(string robots = "User-agent: *\nDisallow:\n")
     {
@@ -190,7 +191,7 @@ public class SitemapRefresherTests
     {
         _store.Claims.Enqueue(Host);
         _source.Serve("https://a.example/sitemap.xml", SitemapXml.UrlSet("https://a.example/1"));
-        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
+        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
 
         var first = await handler.HandleBatch(default);
         var second = await handler.HandleBatch(default);
@@ -201,9 +202,33 @@ public class SitemapRefresherTests
     }
 
     [Fact]
+    public async Task BatchHandlerSeedsTheSiteJobsOfTheHostAfterTheRefresh()
+    {
+        _store.Claims.Enqueue(Host);
+        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
+
+        await handler.HandleBatch(default);
+
+        _seeds.Hosts.Should().Equal(Host);
+    }
+
+    [Fact]
+    public async Task BatchHandlerSeedsAbandonedHostsOnlyWhenThereIsNothingToClaim()
+    {
+        _store.Claims.Enqueue(Host);
+        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
+
+        await handler.HandleBatch(default);
+        _seeds.AbandonedCalls.Should().Be(0);
+
+        await handler.HandleBatch(default);
+        _seeds.AbandonedCalls.Should().Be(1);
+    }
+
+    [Fact]
     public async Task BatchHandlerQueuesFinishedHostsOnlyOncePerInterval()
     {
-        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
+        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
 
         await handler.HandleBatch(default);
         _time.Advance(TimeSpan.FromMinutes(4));

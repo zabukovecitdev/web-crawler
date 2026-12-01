@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
+using SamoBot.Core.Sitemaps;
 using SamoBot.Tests.Fakes;
 
 namespace SamoBot.Tests.Jobs;
@@ -11,11 +12,15 @@ public class CrawlJobServiceTests
     private readonly FakeCrawlJobRepository _jobs = new();
     private readonly FakeUrlFrontier _frontier = new();
     private readonly FakeEventPublisher _events = new();
+    private readonly FakeSitemapStore _sitemaps = new();
+    private readonly FakeSiteSeedStore _seeds = new();
+    private readonly SiteSeeder _seeding;
     private readonly CrawlJobService _service;
 
     public CrawlJobServiceTests()
     {
-        _service = new CrawlJobService(_jobs, _frontier, _events, new FakeTimeProvider(TestData.Now));
+        _seeding = new SiteSeeder(_sitemaps, _seeds, _events);
+        _service = new CrawlJobService(_jobs, _frontier, _events, _seeding, new FakeTimeProvider(TestData.Now));
     }
 
     private static NewCrawlJob Request(params string[] seeds) => new(null, seeds, 2, 100, false);
@@ -70,6 +75,26 @@ public class CrawlJobServiceTests
             .Equal(new NewUrl(5, "https://a.example/start", "https://a.example/start", "a.example", 0));
         _jobs.Saved.Should().Equal(job);
         _events.Published.Should().ContainSingle(e => e.EventType == CrawlEventTypes.JobStarted);
+    }
+
+    [Fact]
+    public async Task StartOfASiteJobRequestsASitemapWalkForItsHost()
+    {
+        _jobs.Add(new CrawlJob { Id = 5, Mode = CrawlMode.Site, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
+
+        await _service.Start(5, default);
+
+        _sitemaps.Requested.Should().Equal("a.example");
+    }
+
+    [Fact]
+    public async Task StartOfASpiderJobRequestsNoSitemapWalk()
+    {
+        AddJob();
+
+        await _service.Start(5, default);
+
+        _sitemaps.Requested.Should().BeEmpty();
     }
 
     [Fact]

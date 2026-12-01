@@ -26,7 +26,7 @@ public sealed class CrawlStatusController(ICrawlJobRepository jobs, IJobLinkRead
 
         var summaries = await links.Summarize([job.Id], ct);
         var pageLink = await FinalPageLink(job, ct);
-        var status = CrawlStatusService.Describe(job, pageLink, sitemap: null);
+        var status = CrawlStatusService.Describe(job, pageLink, CrawlStatusService.SeedingOf(job));
         if (!status.Done)
         {
             Response.Headers[HeaderNames.RetryAfter] = RetryAfterSeconds;

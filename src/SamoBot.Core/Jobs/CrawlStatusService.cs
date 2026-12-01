@@ -29,6 +29,9 @@ public static class CrawlStatusService
         return new CrawlStatus(word, word is Completed or Cancelled, CancelledError(job, word), sitemap);
     }
 
+    public static SitemapSeeding? SeedingOf(CrawlJob job) =>
+        job.Mode == CrawlMode.Site ? new SitemapSeeding(job.SitemapSeededAt is not null, job.SitemapUrlCount ?? 0) : null;
+
     private static string? CancelledError(CrawlJob job, string word) =>
         word == Cancelled && job.Mode == CrawlMode.Page ? CancelledMessage : null;
 

@@ -109,4 +109,14 @@ public class CrawlStatusServiceTests
     [Fact]
     public void ACancelledPageJobSaysItWasCancelled() =>
         Describe(CrawlMode.Page, CrawlJobStatus.Cancelled).Error.Should().Be("The crawl was cancelled.");
+
+    [Fact]
+    public void SeedingOfReportsTheSeedingStateOfASiteJobOnly()
+    {
+        var seeded = new CrawlJob { Mode = CrawlMode.Site, SitemapSeededAt = Now, SitemapUrlCount = 40 };
+
+        CrawlStatusService.SeedingOf(seeded).Should().Be(new SitemapSeeding(true, 40));
+        CrawlStatusService.SeedingOf(new CrawlJob { Mode = CrawlMode.Site }).Should().Be(new SitemapSeeding(false, 0));
+        CrawlStatusService.SeedingOf(new CrawlJob { Mode = CrawlMode.Spider }).Should().BeNull();
+    }
 }

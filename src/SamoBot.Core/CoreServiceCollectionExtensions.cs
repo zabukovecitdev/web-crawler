@@ -46,6 +46,7 @@ public static class CoreServiceCollectionExtensions
     private static IServiceCollection AddSitemaps(this IServiceCollection services) => services
         .AddSingleton<SitemapEnqueueSchedule>()
         .AddScoped<SitemapRefresher>()
+        .AddScoped<SiteSeeder>()
         .AddScoped<SitemapOverviewService>()
         .AddScoped<SitemapBatchHandler>();
 }

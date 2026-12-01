@@ -8,6 +8,8 @@ public interface ISitemapStore
 
     Task Enqueue(string host, CancellationToken ct);
 
+    Task<bool> RequestRefresh(string host, TimeSpan maxAge, CancellationToken ct);
+
     Task<SitemapClaim?> ClaimNext(TimeSpan lease, CancellationToken ct);
 
     Task<TimeSpan> ReserveFetchSlot(string host, CancellationToken ct);

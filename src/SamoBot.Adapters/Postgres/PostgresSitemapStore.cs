@@ -28,6 +28,17 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
         ON CONFLICT ("Host") DO UPDATE SET "RequestedAt" = EXCLUDED."RequestedAt", "CompletedAt" = NULL, "Attempts" = 0
         """;
 
+    private const string FreshSql = $"""
+        SELECT EXISTS (SELECT 1 FROM "{TableNames.SitemapRequests}" WHERE "Host" = @Host AND "CompletedAt" >= @FreshAfter)
+        """;
+
+    private const string RequestSql = $"""
+        INSERT INTO "{TableNames.SitemapRequests}" AS r ("Host", "RequestedAt") VALUES (@Host, @Now)
+        ON CONFLICT ("Host") DO UPDATE
+        SET "RequestedAt" = EXCLUDED."RequestedAt", "CompletedAt" = NULL, "Attempts" = 0
+        WHERE r."LeaseUntil" IS NULL OR r."LeaseUntil" < @Now
+        """;
+
     private const string ClaimSql = $"""
         UPDATE "{TableNames.SitemapRequests}" r
         SET "LeaseUntil" = @Now + make_interval(secs => @LeaseSeconds), "Attempts" = r."Attempts" + 1
@@ -80,6 +91,20 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition(EnqueueSql, new { Host = host, Now = timeProvider.GetUtcNow() }, cancellationToken: ct));
+    }
+
+    public async Task<bool> RequestRefresh(string host, TimeSpan maxAge, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        var now = timeProvider.GetUtcNow();
+        var parameters = new { Host = host, Now = now, FreshAfter = now - maxAge };
+        if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition(FreshSql, parameters, cancellationToken: ct)))
+        {
+            return true;
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(RequestSql, parameters, cancellationToken: ct));
+        return false;
     }
 
     public async Task<SitemapClaim?> ClaimNext(TimeSpan lease, CancellationToken ct)

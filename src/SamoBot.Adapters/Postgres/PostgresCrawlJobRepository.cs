@@ -11,7 +11,8 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
 {
     private const string Columns = """
         "Id", "OwnerUserId", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-        "Mode", "FollowExternalLinks", "Token", "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
+        "Mode", "FollowExternalLinks", "Token", "SitemapSeededAt", "SitemapUrlCount",
+        "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
         """;
 
     private const string GetSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" WHERE "Id" = @Id""";
@@ -40,6 +41,7 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         UPDATE "{TableNames.CrawlJobs}" j
         SET "Status" = 'Completed', "CompletedAt" = @Now, "UpdatedAt" = @Now
         WHERE j."Status" = 'Running'
+          AND (j."Mode" <> 'Site' OR j."SitemapSeededAt" IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM "{TableNames.DiscoveredUrls}" u
               WHERE u."CrawlJobId" = j."Id"
