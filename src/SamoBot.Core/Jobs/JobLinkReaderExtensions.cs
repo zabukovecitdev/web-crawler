@@ -14,6 +14,11 @@ public static class JobLinkReaderExtensions
 
         var limit = job.Mode == CrawlMode.Page ? CrawlModeRules.PageMaxUrls : 2;
         var items = (await links.List(job.Id, new JobLinkQuery(JobLinkFilter.All, null, limit, 0), ct)).Items;
-        return job.Mode == CrawlMode.Page || items.Count == 1 ? items.LastOrDefault() : null;
+        if (items.Count == 0 || (job.Mode == CrawlMode.Site && items.Count > 1))
+        {
+            return null;
+        }
+
+        return items[^1];
     }
 }
