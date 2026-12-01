@@ -78,7 +78,7 @@ wait_for "spider crawl completes" 300 crawl_done "$token"
 spider=$(crawl_status "$token")
 [ "$(jq -r .status <<< "$spider")" = completed ] && pass "spider crawl completed" || fail "spider crawl did not complete"
 hosts=$(crawl_hosts "$(jq -r .jobId <<< "$spider")")
-[ "$hosts" -ge 2 ] && pass "spider crawl reached $hosts hosts" || fail "spider crawl stayed on $hosts host"
+[ "$hosts" -ge 2 ] && pass "spider crawl reached $hosts hosts" || fail "spider crawl stayed on $hosts host: $(jq -c . <<< "$spider") $(api "/api/v1/crawl-jobs/$(jq -r .jobId <<< "$spider")/links?filter=all&limit=200" | jq -c '[.items[] | {url, state, reason}]')"
 
 echo "Dashboard"
 curl -fsS "$DASHBOARD/" | grep -qi '<html' && pass "dashboard serves the app" || fail "dashboard did not serve HTML"
