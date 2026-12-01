@@ -38,6 +38,36 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
     }
 
     [Fact]
+    public async Task InsertStoresTheModeTheScopeAndTheToken()
+    {
+        var created = CrawlJob.Create(
+            new NewCrawlJob(null, ["https://a.example/"], 3, 500, false, CrawlMode.Spider), TestData.Now).Value;
+
+        var id = await Repository().Insert(created, default);
+
+        var job = (await Repository().Find(id, default))!;
+        (job.Mode, job.FollowExternalLinks, job.Token).Should().Be((CrawlMode.Spider, true, created.Token));
+    }
+
+    [Fact]
+    public async Task FindByTokenReturnsTheJobOfThatToken()
+    {
+        var other = await Repository().Insert(NewJob(), default);
+        var created = NewJob();
+        var id = await Repository().Insert(created, default);
+
+        var job = await Repository().FindByToken(created.Token, default);
+
+        job!.Id.Should().Be(id).And.NotBe(other);
+    }
+
+    [Fact]
+    public async Task FindByTokenOfAnUnknownTokenReturnsNull()
+    {
+        (await Repository().FindByToken(Guid.NewGuid(), default)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task SaveStoresTheTransitionsOfALoadedJob()
     {
         var id = await Repository().Insert(NewJob(), default);

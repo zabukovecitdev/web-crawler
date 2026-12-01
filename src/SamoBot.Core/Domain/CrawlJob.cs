@@ -12,6 +12,9 @@ public sealed class CrawlJob
     public int? MaxDepth { get; init; }
     public int? MaxUrls { get; init; }
     public bool UseJsRendering { get; init; }
+    public CrawlMode Mode { get; init; } = CrawlMode.Spider;
+    public bool FollowExternalLinks { get; init; }
+    public Guid Token { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
     public CrawlJobStatus Status { get; private set; } = CrawlJobStatus.Pending;
@@ -28,14 +31,18 @@ public sealed class CrawlJob
             return Result.Fail("At least one valid seed URL is required.");
         }
 
+        var scope = CrawlModeRules.For(request.Mode, request.MaxDepth, request.MaxUrls);
         return Result.Ok(new CrawlJob
         {
             OwnerUserId = request.OwnerUserId,
             SeedUrls = seeds,
             AllowedHosts = hosts,
-            MaxDepth = request.MaxDepth,
-            MaxUrls = request.MaxUrls,
+            MaxDepth = scope.MaxDepth,
+            MaxUrls = scope.MaxUrls,
             UseJsRendering = request.UseJsRendering,
+            Mode = scope.Mode,
+            FollowExternalLinks = scope.FollowExternalLinks,
+            Token = Guid.NewGuid(),
             CreatedAt = now,
             UpdatedAt = now
         });

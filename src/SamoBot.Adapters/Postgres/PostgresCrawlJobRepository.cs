@@ -11,20 +11,22 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
 {
     private const string Columns = """
         "Id", "OwnerUserId", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-        "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
+        "Mode", "FollowExternalLinks", "Token", "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
         """;
 
     private const string GetSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" WHERE "Id" = @Id""";
+
+    private const string GetByTokenSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" WHERE "Token" = @Token""";
 
     private const string ListSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" ORDER BY "Id" DESC LIMIT @Limit""";
 
     private const string InsertSql = $"""
         INSERT INTO "{TableNames.CrawlJobs}"
             ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-             "CreatedAt", "UpdatedAt")
+             "Mode", "FollowExternalLinks", "Token", "CreatedAt", "UpdatedAt")
         VALUES
             (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @MaxDepth, @MaxUrls, @UseJsRendering,
-             @CreatedAt, @UpdatedAt)
+             @Mode, @FollowExternalLinks, @Token, @CreatedAt, @UpdatedAt)
         RETURNING "Id"
         """;
 
@@ -56,6 +58,12 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(GetSql, new { Id = id }, cancellationToken: ct));
+    }
+
+    public async Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(GetByTokenSql, new { Token = token }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<CrawlJob>> ListRecent(int limit, CancellationToken ct)
@@ -94,6 +102,9 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         job.MaxDepth,
         job.MaxUrls,
         job.UseJsRendering,
+        Mode = job.Mode.ToString(),
+        job.FollowExternalLinks,
+        job.Token,
         job.CreatedAt,
         job.UpdatedAt,
         job.StartedAt,

@@ -30,6 +30,47 @@ public class CrawlJobTests
         return job;
     }
 
+    [Fact]
+    public void CreateAppliesTheRulesOfThePageMode()
+    {
+        var request = new NewCrawlJob(null, ["https://a.example/p"], 5, 100, false, CrawlMode.Page);
+
+        var job = CrawlJob.Create(request, Now).Value;
+
+        (job.Mode, job.MaxDepth, job.MaxUrls, job.FollowExternalLinks).Should().Be((CrawlMode.Page, 0, CrawlModeRules.PageMaxUrls, false));
+        job.AllowedHosts.Should().Equal("a.example");
+    }
+
+    [Fact]
+    public void CreateOfASpiderJobFollowsExternalLinksAndKeepsTheSeedHostAllowed()
+    {
+        var request = new NewCrawlJob(null, ["https://a.example/"], 3, 500, false, CrawlMode.Spider);
+
+        var job = CrawlJob.Create(request, Now).Value;
+
+        (job.Mode, job.MaxDepth, job.MaxUrls, job.FollowExternalLinks).Should().Be((CrawlMode.Spider, 3, 500, true));
+        job.AllowedHosts.Should().Equal("a.example");
+    }
+
+    [Fact]
+    public void CreateWithoutAModeMakesAJobThatStaysOnItsHosts()
+    {
+        var job = CrawlJob.Create(new NewCrawlJob(null, ["https://a.example/"], 3, 500, false), Now).Value;
+
+        (job.Mode, job.FollowExternalLinks).Should().Be((CrawlMode.Spider, false));
+    }
+
+    [Fact]
+    public void CreateGivesEveryJobItsOwnToken()
+    {
+        var request = new NewCrawlJob(null, ["https://a.example/"], null, null, false);
+
+        var first = CrawlJob.Create(request, Now).Value;
+        var second = CrawlJob.Create(request, Now).Value;
+
+        first.Token.Should().NotBeEmpty().And.NotBe(second.Token);
+    }
+
     [Theory]
     [InlineData(CrawlJobStatus.Pending, true)]
     [InlineData(CrawlJobStatus.Paused, true)]
