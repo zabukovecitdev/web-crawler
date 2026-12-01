@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks a running stack (docker compose up) end to end: API auth, a real crawl of one public page,
+# Checks a running stack (docker compose up) end to end: the API probes, API auth, a real crawl of one public page,
 # the stored page, its Markdown, search, and the dashboard with its /api proxy.
 #   DASHBOARD_API_KEY=... scripts/smoke-test.sh
 # SMOKE_URL (default https://example.com/) is the page to crawl; SMOKE_QUERY a word it contains.
@@ -30,7 +30,9 @@ job_completed() { [ "$(job_status "$1")" = "Completed" ]; }
 search_hit() { [ "$(api "/api/v1/search?q=$QUERY" | jq '.total')" -ge 1 ]; }
 
 echo "API"
-wait_for "API answers with the API key" 180 api /api/v1/crawl-jobs
+wait_for "API is ready (/health/ready)" 180 curl -fsS "$API/health/ready"
+curl -fsS "$API/health/live" > /dev/null && pass "API is live (/health/live)" || fail "API /health/live failed"
+wait_for "API answers with the API key" 60 api /api/v1/crawl-jobs
 status=$(curl -s -o /dev/null -w '%{http_code}' "$API/api/v1/crawl-jobs")
 [ "$status" = 401 ] && pass "API refuses a call without a key (401)" || fail "API without a key answered $status, expected 401"
 

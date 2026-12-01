@@ -2,8 +2,13 @@ name: Smoke test
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
-    branches: ['ccr-**']
+    branches: [main]
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke:
@@ -21,6 +26,14 @@ jobs:
         run: |
           set -a; . ./.env; set +a
           scripts/smoke-test.sh
+      - name: Stop gracefully
+        run: |
+          docker compose stop api worker
+          for service in api worker; do
+            code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -a -q "$service")")
+            echo "$service exited with $code"
+            [ "$code" = 0 ]
+          done
       - name: Show the stack
         if: failure()
         run: |
