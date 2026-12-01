@@ -68,7 +68,7 @@ public sealed record CrawlStatusDto(
         job.Token,
         job.Id,
         CrawlRequestMapper.ModeName(job.Mode),
-        job.SeedUrls.FirstOrDefault() ?? string.Empty,
+        job.SeedUrls.Count > 0 ? job.SeedUrls[0] : string.Empty,
         status.Word,
         status.Done,
         job.CreatedAt,

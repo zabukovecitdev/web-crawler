@@ -18,11 +18,16 @@ public class CrawlsControllerTests
     private readonly FakeJobLinkReader _links = new();
     private readonly FakeUrlFrontier _frontier = new();
     private readonly CrawlsController _controller;
+    private readonly CrawlStatusController _status;
 
     public CrawlsControllerTests()
     {
         var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new FakeTimeProvider(TestData.Now));
-        _controller = new CrawlsController(service, _jobs, _links, Options.Create(new CrawlerNetworkOptions { SiteModeMaxUrls = 777 }))
+        _controller = new CrawlsController(service, Options.Create(new CrawlerNetworkOptions { SiteModeMaxUrls = 777 }))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        _status = new CrawlStatusController(_jobs, _links)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -54,7 +59,7 @@ public class CrawlsControllerTests
 
     private async Task<(CrawlStatusDto Body, int Status)> Status(CrawlJob job)
     {
-        var result = await _controller.Get(job.Token);
+        var result = await _status.Get(job.Token);
         var ok = result.Should().BeOfType<OkObjectResult>().Subject;
         return (ok.Value.Should().BeOfType<CrawlStatusDto>().Subject, ok.StatusCode ?? 200);
     }
@@ -112,7 +117,7 @@ public class CrawlsControllerTests
 
     [Fact]
     public async Task GetOfAnUnknownTokenReturns404() =>
-        (await _controller.Get(Guid.NewGuid())).Should().BeOfType<NotFoundResult>();
+        (await _status.Get(Guid.NewGuid())).Should().BeOfType<NotFoundResult>();
 
     [Fact]
     public async Task GetOfARunningJobReturns200WithRetryAfter()
@@ -122,7 +127,7 @@ public class CrawlsControllerTests
         var (body, _) = await Status(job);
 
         (body.Status, body.Done, body.Limit, body.Mode, body.JobId).Should().Be(("running", false, 500, "spider", 5));
-        _controller.Response.Headers.RetryAfter.ToString().Should().Be("2");
+        _status.Response.Headers.RetryAfter.ToString().Should().Be("2");
     }
 
     [Fact]
@@ -133,7 +138,7 @@ public class CrawlsControllerTests
         var (body, _) = await Status(job);
 
         (body.Status, body.Done, body.Limit, body.Sitemap, body.Result).Should().Be(("completed", true, (int?)null, (CrawlSitemapDto?)null, (CrawlResultDto?)null));
-        _controller.Response.Headers.ContainsKey("Retry-After").Should().BeFalse();
+        _status.Response.Headers.ContainsKey("Retry-After").Should().BeFalse();
     }
 
     [Fact]
