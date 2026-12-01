@@ -9,7 +9,7 @@ public sealed class SiteSeeder(ISitemapStore sitemaps, ISiteSeedStore seeds, ICr
 
     public async Task Begin(CrawlJob job, CancellationToken ct)
     {
-        var host = job.AllowedHosts.FirstOrDefault();
+        var host = job.AllowedHosts.Count > 0 ? job.AllowedHosts[0] : null;
         if (job.Mode != CrawlMode.Site || job.SitemapSeededAt is not null || host is null)
         {
             return;
