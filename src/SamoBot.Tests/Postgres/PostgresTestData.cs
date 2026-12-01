@@ -10,16 +10,27 @@ public static class PostgresTestData
         NpgsqlDataSource dataSource,
         string status = "Running",
         string allowedHosts = """["a.example"]""",
-        int? maxUrls = null,
-        string mode = "Spider",
+        int? maxUrls = null) =>
+        Scalar<int>(
+            dataSource,
+            """
+            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "MaxUrls", "SeedUrls")
+            VALUES (@status, @allowedHosts, @maxUrls, '[]') RETURNING "Id"
+            """,
+            new { status, allowedHosts, maxUrls });
+
+    public static Task<int> InsertModeJob(
+        NpgsqlDataSource dataSource,
+        string mode,
+        string allowedHosts = """["a.example"]""",
         bool followExternalLinks = false) =>
         Scalar<int>(
             dataSource,
             """
-            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "MaxUrls", "SeedUrls", "Mode", "FollowExternalLinks")
-            VALUES (@status, @allowedHosts, @maxUrls, '[]', @mode, @followExternalLinks) RETURNING "Id"
+            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "FollowExternalLinks")
+            VALUES ('Running', @allowedHosts, '[]', @mode, @followExternalLinks) RETURNING "Id"
             """,
-            new { status, allowedHosts, maxUrls, mode, followExternalLinks });
+            new { allowedHosts, mode, followExternalLinks });
 
     public static async Task<int> InsertUrl(
         NpgsqlDataSource dataSource,
