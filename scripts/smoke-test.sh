@@ -78,7 +78,13 @@ wait_for "spider crawl completes" 300 crawl_done "$token"
 spider=$(crawl_status "$token")
 [ "$(jq -r .status <<< "$spider")" = completed ] && pass "spider crawl completed" || fail "spider crawl did not complete"
 hosts=$(crawl_hosts "$(jq -r .jobId <<< "$spider")")
-[ "$hosts" -ge 2 ] && pass "spider crawl reached $hosts hosts" || fail "spider crawl stayed on $hosts host: $(jq -c . <<< "$spider") $(api "/api/v1/crawl-jobs/$(jq -r .jobId <<< "$spider")/links?filter=all&limit=200" | jq -c '[.items[] | {url, state, reason}]') $(api "/api/v1/crawl-jobs/$(jq -r .jobId <<< "$spider")/links?filter=all&limit=1" | jq -r '.items[0].id' | xargs -I{} sh -c "curl -fsS -H 'X-Api-Key: $KEY' $API/api/v1/pages/{}/links | jq -c '.items'; curl -fsS -H 'X-Api-Key: ' /api/v1/pages/{}/content | head -c 1500")"
+if [ "$hosts" -lt 2 ]; then
+    id=$(api "/api/v1/crawl-jobs/$(jq -r .jobId <<< "$spider")/links?filter=all&limit=1" | jq -r '.items[0].id')
+    api "/api/v1/pages/$id/links" | head -c 600
+    api "/api/v1/pages/$id/content" | head -c 1500
+    fail "spider crawl stayed on $hosts host"
+fi
+pass "spider crawl reached $hosts hosts"
 
 echo "Dashboard"
 curl -fsS "$DASHBOARD/" | grep -qi '<html' && pass "dashboard serves the app" || fail "dashboard did not serve HTML"
