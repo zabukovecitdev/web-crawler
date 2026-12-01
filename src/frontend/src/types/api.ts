@@ -142,14 +142,14 @@ export type CreateCrawlRequest = {
   linkLimit?: number
   maxDepth?: number
 }
-export type CrawlStarted = { token: string; jobId: number; mode: CrawlMode; status: 'queued'; statusUrl: string }
+export type CrawlStarted = { token: string; jobId: number; mode: CrawlMode; status: CrawlStatusWord; statusUrl: string }
 export type CrawlStatusWord = 'queued' | 'discovering' | 'running' | 'completed' | 'failed' | 'cancelled'
 export type CrawlCounts = { discovered: number; fetched: number; stored: number; indexed: number; failed: number; skipped: number }
 export type CrawlResult = {
   pageId: number
   finalUrl: string
   title: string | null
-  statusCode: number
+  statusCode: number | null
   indexed: boolean
   notIndexedReason: string | null
   markdownUrl: string

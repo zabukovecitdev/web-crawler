@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { JOBS } from '@/mocks/data/crawl'
+import type { CrawlMode } from '@/types/api'
 import { buildCrawlRequest, CRAWL_MODES, DEFAULT_SETTINGS, hasErrors, modeInfo, nextModeIndex, validateSettings, validateUrl, type CrawlSettings } from './crawl-modes'
 
 const settings = (patch: Partial<CrawlSettings> = {}): CrawlSettings => ({ ...DEFAULT_SETTINGS, url: ' https://example.com/ ', ...patch })
@@ -12,8 +14,16 @@ describe('mode metadata', () => {
     ])
   })
 
-  it('finds a mode by name', () => {
-    expect(modeInfo('spider').title).toBe('Spider')
+  it.each(['page', 'site', 'spider'] as const)('maps the server value %s to its own mode', (mode) => {
+    expect(modeInfo(mode)?.mode).toBe(mode)
+  })
+
+  it('does not fall back to another mode for a value it does not know', () => {
+    expect(modeInfo('Spider' as CrawlMode)).toBeUndefined()
+  })
+
+  it('knows the mode of every crawl the mock server lists', () => {
+    expect(JOBS.map((job) => modeInfo(job.mode)?.mode)).toEqual(JOBS.map((job) => job.mode))
   })
 })
 

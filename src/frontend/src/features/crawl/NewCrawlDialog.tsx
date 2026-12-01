@@ -16,12 +16,13 @@ type FlowProps = { initialUrl?: string; initialMode?: CrawlMode; onDone: () => v
 
 function NewCrawlFlow({ initialUrl, initialMode, onDone }: FlowProps) {
   const [mode, setMode] = useState<CrawlMode | null>(initialMode ?? null)
+  const info = mode ? modeInfo(mode) : undefined
   return (
     <>
       <DialogHeader className="gap-2 text-left">
         <p className="label">New crawl</p>
-        <DialogTitle className="text-[22px] leading-7 tracking-[-0.01em]">{mode ? modeInfo(mode).title : 'Choose a crawl mode'}</DialogTitle>
-        <DialogDescription>{mode ? modeInfo(mode).line : 'SamoBot always follows the robots.txt of each site.'}</DialogDescription>
+        <DialogTitle className="text-[22px] leading-7 tracking-[-0.01em]">{info?.title ?? 'Choose a crawl mode'}</DialogTitle>
+        <DialogDescription>{info?.line ?? 'SamoBot always follows the robots.txt of each site.'}</DialogDescription>
       </DialogHeader>
       {mode ? (
         <ModeSettingsForm mode={mode} initialUrl={initialUrl} onBack={() => setMode(null)} onDone={onDone} />

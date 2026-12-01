@@ -27,7 +27,7 @@ function startCrawl(body: CreateCrawlRequest): CrawlStarted {
   })
   job.mode = body.mode
   trackCrawl(job.token)
-  return { token: job.token, jobId: job.id, mode: body.mode, status: 'queued', statusUrl: `/api/v1/crawls/${job.token}` }
+  return { token: job.token, jobId: job.id, mode: body.mode, status: body.mode === 'site' ? 'discovering' : 'running', statusUrl: `/api/v1/crawls/${job.token}` }
 }
 
 export const crawlsHandlers = [

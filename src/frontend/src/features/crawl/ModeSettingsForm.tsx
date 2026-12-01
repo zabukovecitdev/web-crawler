@@ -71,7 +71,7 @@ export function ModeSettingsForm({ mode, initialUrl, onBack, onDone }: Props) {
           Back
         </Button>
         <Button type="submit" disabled={start.isPending}>
-          {start.isPending ? 'Starting…' : modeInfo(mode).submit}
+          {start.isPending ? 'Starting…' : modeInfo(mode)?.submit}
         </Button>
       </DialogFooter>
     </form>

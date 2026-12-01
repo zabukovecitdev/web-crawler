@@ -7,6 +7,7 @@ namespace SamoBot.Core.Jobs;
 public static class LinkReasons
 {
     public const string Robots = "robots";
+    public const string OffSiteRedirect = "The URL redirects to another domain, which a site crawl does not follow";
     private const string HttpPrefix = "http-";
     private const string MaxFailures = "max-failures";
 
@@ -36,7 +37,7 @@ public static class LinkReasons
         Robots => "robots.txt disallows this page",
         Blocked.Reason => "The address is private or reserved",
         Redirected.Reason => "Too many redirects",
-        null or "" => link.State == LinkState.Skipped ? NotStored(link) : $"HTTP {Code(link)}",
+        null or "" => link.State == LinkState.Skipped ? NotStored(link).TrimEnd('.') : $"HTTP {Code(link)}",
         _ => Label(link.FailReason)
     };
 

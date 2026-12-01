@@ -7,7 +7,7 @@ afterEach(() => {
 
 describe('createCrawl', () => {
   it('posts the request to the crawls endpoint and returns the token', async () => {
-    const started = { token: 't', jobId: 7, mode: 'page', status: 'queued', statusUrl: '/api/v1/crawls/t' }
+    const started = { token: 't', jobId: 7, mode: 'page', status: 'running', statusUrl: '/api/v1/crawls/t' }
     const fetchMock = vi.fn(() => Promise.resolve(Response.json(started, { status: 202 })))
     vi.stubGlobal('fetch', fetchMock)
     const request = { mode: 'page', url: 'https://example.com', useJsRendering: false } as const

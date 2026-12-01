@@ -26,7 +26,7 @@ export function PageResultCard({ result }: { result: CrawlResult }) {
         <div className="flex min-w-0 flex-col gap-2">
           <p className="readout m-0 text-[13px] [overflow-wrap:anywhere]">{result.finalUrl}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="neutral">HTTP {result.statusCode}</Badge>
+            {result.statusCode === null ? null : <Badge variant="neutral">HTTP {result.statusCode}</Badge>}
             <IndexedBadge result={result} />
           </div>
         </div>

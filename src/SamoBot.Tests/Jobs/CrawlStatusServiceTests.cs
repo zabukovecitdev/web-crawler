@@ -85,12 +85,30 @@ public class CrawlStatusServiceTests
         (result.Word, result.Done, result.Error).Should().Be(("completed", true, (string?)null));
     }
 
+    [Theory]
+    [InlineData(LinkState.Parsing)]
+    [InlineData(LinkState.Indexing)]
+    public void ACompletedPageJobWhoseLinkIsStillBeingParsedOrIndexedIsNotDone(LinkState state)
+    {
+        var result = Describe(CrawlMode.Page, CrawlJobStatus.Completed, Link(state));
+
+        (result.Word, result.Done, result.Error).Should().Be(("running", false, (string?)null));
+    }
+
+    [Fact]
+    public void ACompletedSiteJobWhoseOnlyLinkRedirectedElsewhereHasAnError()
+    {
+        var result = Describe(CrawlMode.Site, CrawlJobStatus.Completed, Link(LinkState.Skipped, "redirect", 301));
+
+        (result.Word, result.Done, result.Error).Should().Be(("completed", true, LinkReasons.OffSiteRedirect));
+    }
+
     [Fact]
     public void ACompletedPageJobWithoutALinkHasNoPageToShow()
     {
         var result = Describe(CrawlMode.Page, CrawlJobStatus.Completed);
 
-        (result.Word, result.Done, result.Error).Should().Be(("failed", true, "No page was stored."));
+        (result.Word, result.Done, result.Error).Should().Be(("failed", true, "No page was stored"));
     }
 
     [Theory]
@@ -108,7 +126,7 @@ public class CrawlStatusServiceTests
 
     [Fact]
     public void ACancelledPageJobSaysItWasCancelled() =>
-        Describe(CrawlMode.Page, CrawlJobStatus.Cancelled).Error.Should().Be("The crawl was cancelled.");
+        Describe(CrawlMode.Page, CrawlJobStatus.Cancelled).Error.Should().Be("The crawl was cancelled");
 
     [Fact]
     public void SeedingOfReportsTheSeedingStateOfASiteJobOnly()

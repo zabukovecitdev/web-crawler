@@ -66,13 +66,22 @@ public class CrawlsControllerTests
     }
 
     [Fact]
+    public async Task CreateOfASiteCrawlReportsItAsDiscoveringUntilItsSitemapsAreSeeded()
+    {
+        var result = await _controller.Create(Request("site"));
+
+        var body = result.Should().BeOfType<AcceptedResult>().Subject.Value.Should().BeOfType<CrawlStartedDto>().Subject;
+        (body.Mode, body.Status).Should().Be(("site", "discovering"));
+    }
+
+    [Fact]
     public async Task CreateReturns202WithTheTokenAndTheLocation()
     {
         var result = await _controller.Create(Request("page"));
 
         var accepted = result.Should().BeOfType<AcceptedResult>().Subject;
         var body = accepted.Value.Should().BeOfType<CrawlStartedDto>().Subject;
-        (body.Mode, body.Status).Should().Be(("page", "queued"));
+        (body.Mode, body.Status).Should().Be(("page", "running"));
         body.Token.Should().NotBeEmpty();
         body.StatusUrl.Should().Be($"/api/v1/crawls/{body.Token}");
         accepted.Location.Should().Be(body.StatusUrl);
@@ -151,6 +160,43 @@ public class CrawlsControllerTests
         var (body, _) = await Status(job);
 
         body.Result.Should().Be(new CrawlResultDto(31, "https://a.example/", "Home", 200, true, null, "/api/v1/pages/31/markdown", "/api/v1/pages/31/content"));
+        body.Error.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(LinkState.Parsing)]
+    [InlineData(LinkState.Indexing)]
+    public async Task GetOfACompletedPageJobWhoseLinkIsStillBeingIndexedIsNotDoneAndHasNoResult(LinkState state)
+    {
+        var job = AddJob(CrawlMode.Page, CrawlJobStatus.Completed);
+        _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = state, StatusCode = 200 });
+
+        var (body, _) = await Status(job);
+
+        (body.Status, body.Done, body.Result, body.Error).Should().Be(("running", false, (CrawlResultDto?)null, (string?)null));
+        _status.Response.Headers.RetryAfter.ToString().Should().Be("2");
+    }
+
+    [Fact]
+    public async Task GetOfACompletedSiteJobWhoseOnlyLinkRedirectedToAnotherDomainSaysSo()
+    {
+        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Completed);
+        _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "redirect", StatusCode = 301 });
+
+        var (body, _) = await Status(job);
+
+        (body.Status, body.Done, body.Result, body.Error).Should().Be(("completed", true, (CrawlResultDto?)null, LinkReasons.OffSiteRedirect));
+    }
+
+    [Fact]
+    public async Task GetOfACompletedSiteJobWithSeveralLinksHasNoError()
+    {
+        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Completed);
+        _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "redirect", StatusCode = 301 });
+        _links.Links.Add(new JobLinkFacts { Id = 32, Url = "https://www.a.example/", State = LinkState.Indexed, StatusCode = 200 });
+
+        var (body, _) = await Status(job);
+
         body.Error.Should().BeNull();
     }
 

@@ -17,7 +17,7 @@ export function ModePicker({ onPick }: { onPick: (mode: CrawlMode) => void }) {
   }
 
   return (
-    <div role="radiogroup" aria-label="Crawl mode" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div role="group" aria-label="Crawl mode" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {CRAWL_MODES.map(({ mode, icon: Icon, title, line }, index) => (
         <button
           key={mode}
@@ -25,8 +25,6 @@ export function ModePicker({ onPick }: { onPick: (mode: CrawlMode) => void }) {
             buttons.current[index] = element
           }}
           type="button"
-          role="radio"
-          aria-checked={false}
           tabIndex={index === active ? 0 : -1}
           onClick={() => onPick(mode)}
           onKeyDown={(event) => onKeyDown(event, index)}

@@ -15,31 +15,48 @@ public static class CrawlStatusService
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
 
-    private const string CancelledMessage = "The crawl was cancelled.";
-    private const string NoPageStored = "No page was stored.";
+    private const string CancelledMessage = "The crawl was cancelled";
+    private const string NoPageStored = "No page was stored";
 
-    public static CrawlStatus Describe(CrawlJob job, JobLinkFacts? pageLink, SitemapSeeding? sitemap)
+    public static CrawlStatus Describe(CrawlJob job, JobLinkFacts? link, SitemapSeeding? sitemap)
     {
         var word = IsDiscovering(job, sitemap) ? Discovering : WordOf(job.Status);
-        if (IsFailed(job, word, pageLink))
+        if (IsFailed(job, word, link))
         {
-            return new CrawlStatus(Failed, true, pageLink is null ? NoPageStored : LinkReasons.Error(pageLink), sitemap);
+            return new CrawlStatus(Failed, true, link is null ? NoPageStored : LinkReasons.Error(link), sitemap);
         }
 
-        return new CrawlStatus(word, word is Completed or Cancelled, CancelledError(job, word), sitemap);
+        if (IsIndexing(job, word, link))
+        {
+            return new CrawlStatus(Running, false, null, sitemap);
+        }
+
+        return new CrawlStatus(word, word is Completed or Cancelled, ErrorOf(job, word, link), sitemap);
     }
 
     public static SitemapSeeding? SeedingOf(CrawlJob job) =>
         job.Mode == CrawlMode.Site ? new SitemapSeeding(job.SitemapSeededAt is not null, job.SitemapUrlCount ?? 0) : null;
 
-    private static string? CancelledError(CrawlJob job, string word) =>
-        word == Cancelled && job.Mode == CrawlMode.Page ? CancelledMessage : null;
+    private static string? ErrorOf(CrawlJob job, string word, JobLinkFacts? link)
+    {
+        if (word == Cancelled)
+        {
+            return job.Mode == CrawlMode.Page ? CancelledMessage : null;
+        }
+
+        return word == Completed && job.Mode == CrawlMode.Site && link is { FailReason: Redirected.Reason }
+            ? LinkReasons.OffSiteRedirect
+            : null;
+    }
+
+    private static bool IsIndexing(CrawlJob job, string word, JobLinkFacts? link) =>
+        word == Completed && job.Mode == CrawlMode.Page && link?.State is LinkState.Parsing or LinkState.Indexing;
 
     public static bool HasStoredPage(JobLinkFacts? link) =>
         link?.State is LinkState.Parsing or LinkState.Indexing or LinkState.Indexed or LinkState.NotIndexed;
 
-    private static bool IsFailed(CrawlJob job, string word, JobLinkFacts? pageLink) =>
-        word == Failed || (word == Completed && job.Mode == CrawlMode.Page && !HasStoredPage(pageLink));
+    private static bool IsFailed(CrawlJob job, string word, JobLinkFacts? link) =>
+        word == Failed || (word == Completed && job.Mode == CrawlMode.Page && !HasStoredPage(link));
 
     private static bool IsDiscovering(CrawlJob job, SitemapSeeding? sitemap) =>
         job.Status == CrawlJobStatus.Running && job.Mode == CrawlMode.Site && sitemap is { Seeded: false };

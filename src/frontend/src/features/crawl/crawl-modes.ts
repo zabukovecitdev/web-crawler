@@ -10,8 +10,8 @@ export const CRAWL_MODES: ModeInfo[] = [
   { mode: 'spider', icon: Network, title: 'Spider', line: 'Follow links outward, up to a limit.', submit: 'Start spider' },
 ]
 
-export function modeInfo(mode: CrawlMode): ModeInfo {
-  return CRAWL_MODES.find((info) => info.mode === mode) ?? CRAWL_MODES[0]
+export function modeInfo(mode: CrawlMode): ModeInfo | undefined {
+  return CRAWL_MODES.find((info) => info.mode === mode)
 }
 
 export const SITE_PAGE_CAP = 50_000

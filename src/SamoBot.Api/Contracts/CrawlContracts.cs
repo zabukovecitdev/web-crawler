@@ -77,7 +77,7 @@ public sealed record CrawlStatusDto(
         CrawlCountsDto.From(links),
         job.Mode == CrawlMode.Spider ? job.MaxUrls : null,
         SitemapOf(status.Sitemap),
-        status.Word == CrawlStatusService.Completed && pageLink is not null ? CrawlResultDto.From(pageLink) : null,
+        job.Mode == CrawlMode.Page && status.Word == CrawlStatusService.Completed && pageLink is not null ? CrawlResultDto.From(pageLink) : null,
         status.Error);
 
     private static CrawlSitemapDto? SitemapOf(SitemapSeeding? sitemap) =>

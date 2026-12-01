@@ -20,7 +20,7 @@ public class ApiJsonContractTests
         var json = Serialize(CrawlJobDto.From(job));
 
         json.GetProperty("status").GetString().Should().Be("Pending");
-        json.GetProperty("mode").GetString().Should().Be("Spider");
+        json.GetProperty("mode").GetString().Should().Be("spider");
         json.GetProperty("token").GetGuid().Should().Be(job.Token);
         json.GetProperty("host").GetString().Should().Be("a.example");
         json.GetProperty("seedUrls").EnumerateArray().Select(e => e.GetString()).Should().Equal("https://a.example/", "https://b.example/x");

@@ -30,7 +30,8 @@ public sealed class CrawlsController(
 
         var job = created.Value;
         var statusUrl = $"/api/v1/crawls/{job.Token}";
-        return Accepted(statusUrl, new CrawlStartedDto(job.Token, job.Id, CrawlRequestMapper.ModeName(job.Mode), CrawlStatusService.Queued, statusUrl));
+        var status = CrawlStatusService.Describe(job, null, CrawlStatusService.SeedingOf(job)).Word;
+        return Accepted(statusUrl, new CrawlStartedDto(job.Token, job.Id, CrawlRequestMapper.ModeName(job.Mode), status, statusUrl));
     }
 
     private BadRequestObjectResult Invalid(IEnumerable<IError> errors)

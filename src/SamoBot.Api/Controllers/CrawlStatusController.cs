@@ -25,7 +25,7 @@ public sealed class CrawlStatusController(ICrawlJobRepository jobs, IJobLinkRead
         }
 
         var summaries = await links.Summarize([job.Id], ct);
-        var pageLink = await FinalPageLink(job, ct);
+        var pageLink = await links.FinalLink(job, ct);
         var status = CrawlStatusService.Describe(job, pageLink, CrawlStatusService.SeedingOf(job));
         if (!status.Done)
         {
@@ -33,17 +33,5 @@ public sealed class CrawlStatusController(ICrawlJobRepository jobs, IJobLinkRead
         }
 
         return Ok(CrawlStatusDto.From(job, status, summaries.GetValueOrDefault(job.Id) ?? JobLinkSummary.Empty, pageLink));
-    }
-
-    private async Task<JobLinkFacts?> FinalPageLink(CrawlJob job, CancellationToken ct)
-    {
-        if (job.Mode != CrawlMode.Page || job.Status is not (CrawlJobStatus.Completed or CrawlJobStatus.Failed))
-        {
-            return null;
-        }
-
-        var query = new JobLinkQuery(JobLinkFilter.All, null, CrawlModeRules.PageMaxUrls, 0);
-        var items = (await links.List(job.Id, query, ct)).Items;
-        return items.Count == 0 ? null : items[^1];
     }
 }
