@@ -31,6 +31,15 @@ public static class LinkReasons
         };
     }
 
+    public static string Error(JobLinkFacts link) => link.FailReason switch
+    {
+        Robots => "robots.txt disallows this page",
+        Blocked.Reason => "The address is private or reserved",
+        Redirected.Reason => "Too many redirects",
+        null or "" => link.State == LinkState.Skipped ? NotStored(link) : $"HTTP {Code(link)}",
+        _ => Label(link.FailReason)
+    };
+
     public static string Failed(JobLinkFacts link)
     {
         if (link.FailReason == MaxFailures)

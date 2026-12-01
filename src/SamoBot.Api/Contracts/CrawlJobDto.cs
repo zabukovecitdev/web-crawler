@@ -5,6 +5,8 @@ namespace SamoBot.Api.Contracts;
 
 public sealed record CrawlJobDto(
     int Id,
+    Guid Token,
+    string Mode,
     string Status,
     string Host,
     IReadOnlyList<string> SeedUrls,
@@ -18,6 +20,8 @@ public sealed record CrawlJobDto(
 {
     public static CrawlJobDto From(CrawlJob job, JobLinkSummary? links = null) => new(
         job.Id,
+        job.Token,
+        job.Mode.ToString(),
         job.Status.ToString(),
         HostOf(job),
         job.SeedUrls,

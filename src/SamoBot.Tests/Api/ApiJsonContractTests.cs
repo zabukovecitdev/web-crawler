@@ -20,10 +20,12 @@ public class ApiJsonContractTests
         var json = Serialize(CrawlJobDto.From(job));
 
         json.GetProperty("status").GetString().Should().Be("Pending");
+        json.GetProperty("mode").GetString().Should().Be("Spider");
+        json.GetProperty("token").GetGuid().Should().Be(job.Token);
         json.GetProperty("host").GetString().Should().Be("a.example");
         json.GetProperty("seedUrls").EnumerateArray().Select(e => e.GetString()).Should().Equal("https://a.example/", "https://b.example/x");
         json.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
-            "id", "status", "host", "seedUrls", "maxDepth", "maxUrls", "useJsRendering",
+            "id", "token", "mode", "status", "host", "seedUrls", "maxDepth", "maxUrls", "useJsRendering",
             "createdAt", "startedAt", "completedAt", "links");
         json.GetProperty("links").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
             "total", "queued", "fetching", "retrying", "parsing", "indexing", "indexed", "notIndexed", "skipped", "failed", "problems");

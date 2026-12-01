@@ -23,4 +23,6 @@ public sealed class CrawlerNetworkOptions
     public int RobotsTimeoutSeconds { get; set; } = 10;
 
     public int SitemapTimeoutSeconds { get; set; } = 30;
+
+    public int SiteModeMaxUrls { get; set; } = 50_000;
 }
