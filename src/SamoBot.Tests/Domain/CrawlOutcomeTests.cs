@@ -60,4 +60,35 @@ public class CrawlOutcomeTests
 
         update.NewUrl.Should().BeNull();
     }
+
+    private static ClaimedUrl SeedOn(string host) => Url() with { Host = host, Url = $"https://{host}/", Depth = 0 };
+
+    [Theory]
+    [InlineData("example.com", "https://www.example.com/", "www.example.com")]
+    [InlineData("www.example.com", "https://example.com/", "example.com")]
+    public void ARedirectOfASeedToTheWwwVariantOfItsHostNamesTheHostToAllow(string host, string target, string expected)
+    {
+        var update = new Redirected(target).ToUpdate(SeedOn(host), Now);
+
+        update.AllowedHost.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("example.com", "https://other.example/")]
+    [InlineData("example.com", "https://www.other.example/")]
+    [InlineData("example.com", "https://example.com/en")]
+    public void ARedirectOfASeedAnywhereElseNamesNoHostToAllow(string host, string target)
+    {
+        var update = new Redirected(target).ToUpdate(SeedOn(host), Now);
+
+        update.AllowedHost.Should().BeNull();
+    }
+
+    [Fact]
+    public void ARedirectOfADeeperUrlToTheWwwVariantNamesNoHostToAllow()
+    {
+        var update = new Redirected("https://www.a.example/").ToUpdate(SeedOn("a.example") with { Depth = 1 }, Now);
+
+        update.AllowedHost.Should().BeNull();
+    }
 }

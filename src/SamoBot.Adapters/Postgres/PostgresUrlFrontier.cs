@@ -77,6 +77,12 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         WHERE "Id" = @UrlId
         """;
 
+    private const string AllowHostSql = $"""
+        UPDATE "{TableNames.CrawlJobs}"
+        SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text
+        WHERE "Id" = @JobId AND "Mode" = 'Site' AND NOT jsonb_exists("AllowedHosts"::jsonb, @Host)
+        """;
+
     private const string RequeueSql = $"""
         UPDATE "{TableNames.DiscoveredUrls}"
         SET "Status" = 'Idle', "NextCrawlAt" = @Now, "FailCount" = 0, "FailReason" = NULL, "LeaseUntil" = NULL,
@@ -114,12 +120,25 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         await ReleaseHost(connection, transaction, url, update.Pacing, now, ct);
         var fetchId = fetch is null ? (int?)null : await InsertFetch(connection, transaction, url, fetch, ct);
         await UpdateUrl(connection, transaction, UpdateParameters(url, update, fetchId, now), ct);
-        if (update.NewUrl is not null)
+        await AddRedirectTarget(connection, transaction, url, update, now, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private static async Task AddRedirectTarget(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, ClaimedUrl url, UrlUpdate update, DateTimeOffset now, CancellationToken ct)
+    {
+        if (update.NewUrl is null)
         {
-            await NewUrlInserter.Insert(connection, transaction, url.CrawlJobId, [update.NewUrl], now, ct);
+            return;
         }
 
-        await transaction.CommitAsync(ct);
+        if (update.AllowedHost is not null)
+        {
+            var command = new CommandDefinition(AllowHostSql, new { JobId = url.CrawlJobId, Host = update.AllowedHost }, transaction, cancellationToken: ct);
+            await connection.ExecuteAsync(command);
+        }
+
+        await NewUrlInserter.Insert(connection, transaction, url.CrawlJobId, [update.NewUrl], now, ct);
     }
 
     private const string RefetchSkippedSql = $"""

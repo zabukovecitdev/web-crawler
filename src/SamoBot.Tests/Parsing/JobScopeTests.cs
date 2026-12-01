@@ -47,6 +47,24 @@ public class JobScopeTests
     }
 
     [Fact]
+    public void FilterKeepsLinksToOtherHostsWhenTheJobFollowsExternalLinks()
+    {
+        var parent = Parent() with { FollowExternalLinks = true };
+
+        var result = JobScope.Filter(parent, ["https://a.example/p", "https://other.example/q"]);
+
+        result.Select(url => url.Host).Should().Equal("a.example", "other.example");
+    }
+
+    [Fact]
+    public void FilterKeepsALinkToAPrivateAddressForASpiderBecauseTheConnectCheckBlocksIt()
+    {
+        var parent = Parent() with { FollowExternalLinks = true };
+
+        JobScope.Filter(parent, ["http://10.0.0.1/"]).Should().ContainSingle().Which.Host.Should().Be("10.0.0.1");
+    }
+
+    [Fact]
     public void FilterTreatsAHostWithAnotherPortAsAnotherHost()
     {
         var parent = Parent() with { AllowedHosts = ["a.example:8080"] };

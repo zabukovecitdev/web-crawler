@@ -97,6 +97,7 @@ public class SafeConnectTests
 
     [Theory]
     [InlineData("127.0.0.1")]
+    [InlineData("10.0.0.1")]
     [InlineData("169.254.169.254")]
     [InlineData("[::1]")]
     [InlineData("::ffff:10.0.0.1")]

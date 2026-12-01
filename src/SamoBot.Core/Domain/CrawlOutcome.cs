@@ -39,9 +39,22 @@ public sealed record Blocked : CrawlOutcome
 public sealed record Redirected(string TargetUrl) : CrawlOutcome
 {
     public const string Reason = "redirect";
+    private const string WwwPrefix = "www.";
 
-    public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now) =>
-        Disable(url, Reason, ResolveTarget(url));
+    public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now)
+    {
+        var target = ResolveTarget(url);
+        return Disable(url, Reason, target) with { AllowedHost = SeedAlias(url, target) };
+    }
+
+    private static string? SeedAlias(ClaimedUrl url, NewUrl? target) =>
+        url.Depth == 0 && target is not null && IsWwwVariant(url.Host, target.Host) ? target.Host : null;
+
+    private static bool IsWwwVariant(string host, string other) =>
+        !string.Equals(host, other, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(WithoutWww(host), WithoutWww(other), StringComparison.OrdinalIgnoreCase);
+
+    private static string WithoutWww(string host) => host.StartsWith(WwwPrefix, StringComparison.OrdinalIgnoreCase) ? host[WwwPrefix.Length..] : host;
 
     private NewUrl? ResolveTarget(ClaimedUrl url)
     {

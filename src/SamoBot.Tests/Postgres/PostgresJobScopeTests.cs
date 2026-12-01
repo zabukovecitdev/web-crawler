@@ -1,0 +1,106 @@
+using FluentAssertions;
+using Microsoft.Extensions.Time.Testing;
+using SamoBot.Adapters.Postgres;
+using SamoBot.Core.Domain;
+using SamoBot.Tests.Fakes;
+
+namespace SamoBot.Tests.Postgres;
+
+[Collection(PostgresDatabaseDefinition.Name)]
+[Trait("Category", "Integration")]
+public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private readonly FakeTimeProvider _time = new(TestData.Now);
+
+    public Task InitializeAsync() => postgres.Reset();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private PostgresUrlFrontier Frontier() => new(postgres.DataSource, _time);
+
+    private static NewUrl Url(int job, string url, int depth = 0)
+    {
+        var uri = new Uri(url);
+        return new NewUrl(job, url, url, uri.Authority, depth);
+    }
+
+    private Task<IReadOnlyList<string>> Stored() =>
+        PostgresTestData.Rows<string>(postgres.DataSource, """SELECT "NormalizedUrl" FROM "DiscoveredUrls" ORDER BY "Id" """);
+
+    private async Task<ClaimedUrl> ClaimOne(int job, string url)
+    {
+        await PostgresTestData.InsertUrl(postgres.DataSource, job, url);
+        return (await Frontier().Claim(10, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), default)).Single();
+    }
+
+    [Theory]
+    [InlineData(false, new[] { "https://a.example/" })]
+    [InlineData(true, new[] { "https://a.example/", "https://other.example/" })]
+    public async Task AUrlOfAnotherHostIsStoredOnlyWhenTheJobFollowsExternalLinks(bool follow, string[] expected)
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, followExternalLinks: follow);
+
+        await Frontier().AddSeeds(job, [Url(job, "https://a.example/"), Url(job, "https://other.example/")], default);
+
+        (await Stored()).Should().Equal(expected);
+    }
+
+    [Fact]
+    public async Task APageJobStoresAUrlOfAnotherHostAtDepthZeroOnly()
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, mode: "Page");
+
+        await Frontier().AddSeeds(job, [Url(job, "https://www.a.example/", 0), Url(job, "https://other.example/x", 1)], default);
+
+        (await Stored()).Should().Equal("https://www.a.example/");
+    }
+
+    [Fact]
+    public async Task ARedirectOfAPageJobToAnotherHostIsStoredAtDepthZeroAndCrawledNext()
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, mode: "Page");
+        var seed = await ClaimOne(job, "http://a.example/");
+
+        await Frontier().Complete(seed, new Redirected("https://www.a.example/").ToUpdate(seed, TestData.Now), null, default);
+
+        _time.Advance(TimeSpan.FromSeconds(5));
+        var next = (await Frontier().Claim(10, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), default)).Single();
+        (next.Url, next.Depth).Should().Be(("https://www.a.example/", 0));
+    }
+
+    [Fact]
+    public async Task ASiteJobAddsTheWwwHostItsSeedRedirectsToAndStoresTheTarget()
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, allowedHosts: """["a.example"]""", mode: "Site");
+        var seed = await ClaimOne(job, "https://a.example/");
+
+        await Frontier().Complete(seed, new Redirected("https://www.a.example/").ToUpdate(seed, TestData.Now), null, default);
+
+        (await Stored()).Should().Equal("https://a.example/", "https://www.a.example/");
+        var hosts = await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "AllowedHosts" FROM "CrawlJobs" WHERE "Id" = @job""", new { job });
+        hosts.Should().Contain("a.example").And.Contain("www.a.example");
+    }
+
+    [Fact]
+    public async Task ASiteJobAddsTheRedirectHostOnlyOnce()
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, allowedHosts: """["a.example","www.a.example"]""", mode: "Site");
+        var seed = await ClaimOne(job, "https://a.example/");
+
+        await Frontier().Complete(seed, new Redirected("https://www.a.example/").ToUpdate(seed, TestData.Now), null, default);
+
+        var hosts = await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "AllowedHosts" FROM "CrawlJobs" WHERE "Id" = @job""", new { job });
+        hosts.Split("www.a.example").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task ASiteJobDropsARedirectToAnotherSite()
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, mode: "Site");
+        var seed = await ClaimOne(job, "https://a.example/");
+
+        await Frontier().Complete(seed, new Redirected("https://other.example/").ToUpdate(seed, TestData.Now), null, default);
+
+        (await Stored()).Should().Equal("https://a.example/");
+    }
+}

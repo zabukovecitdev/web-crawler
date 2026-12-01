@@ -22,5 +22,5 @@ public static class JobScope
     }
 
     private static bool IsAllowedHost(FetchToParse parent, string host) =>
-        parent.AllowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+        parent.FollowExternalLinks || parent.AllowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
 }

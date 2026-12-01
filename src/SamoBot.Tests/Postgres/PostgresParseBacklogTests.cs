@@ -46,6 +46,20 @@ public class PostgresParseBacklogTests(PostgresFixture postgres) : IAsyncLifetim
         fetch.Url.Should().Be("https://a.example/");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClaimCarriesTheExternalLinkFlagOfTheJob(bool follow)
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, followExternalLinks: follow);
+        var urlId = await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
+        await PostgresTestData.InsertFetch(postgres.DataSource, urlId);
+
+        var claimed = await Queue().Claim(10, Lease, default);
+
+        claimed.Should().ContainSingle().Which.FollowExternalLinks.Should().Be(follow);
+    }
+
     [Fact]
     public async Task ClaimDoesNotReturnALeasedFetchUntilTheLeaseExpires()
     {
