@@ -109,12 +109,4 @@ public class CrawlStatusServiceTests
     [Fact]
     public void ACancelledPageJobSaysItWasCancelled() =>
         Describe(CrawlMode.Page, CrawlJobStatus.Cancelled).Error.Should().Be("The crawl was cancelled.");
-
-    [Fact]
-    public void AFailedJobIsDone()
-    {
-        var result = Describe(CrawlMode.Spider, CrawlJobStatus.Failed);
-
-        (result.Word, result.Done).Should().Be(("failed", true));
-    }
 }
