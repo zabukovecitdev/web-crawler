@@ -51,7 +51,7 @@ public sealed class BackfillLegacyRowsMigrationTests(PostgresFixture postgres) :
     [Fact]
     public async Task UpBuildsThePolicyFromTheOldRobotsFlags()
     {
-        var job = await PostgresTestData.InsertJob(Db);
+        var job = await PostgresTestData.InsertLegacyJob(Db);
         var restricted = await Document(await NewUrl(job, "https://a.example/r"),
             null, """{"content":" noindex, nofollow ","noIndex":true,"noFollow":true,"noArchive":false,"noSnippet":true,"none":false}""");
         var none = await Document(await NewUrl(job, "https://a.example/n"), null, """{"Content":"none","None":true}""");
@@ -72,7 +72,7 @@ public sealed class BackfillLegacyRowsMigrationTests(PostgresFixture postgres) :
     [Fact]
     public async Task UpRepairsMissingAndUnreadablePoliciesAndKeepsGoodOnes()
     {
-        var job = await PostgresTestData.InsertJob(Db);
+        var job = await PostgresTestData.InsertLegacyJob(Db);
         var plain = await Document(await NewUrl(job, "https://a.example/p"), null, null);
         var brokenRobots = await Document(await NewUrl(job, "https://a.example/b"), null, "not json");
         var nullLiteral = await Document(await NewUrl(job, "https://a.example/l"), "null", null);
@@ -98,7 +98,7 @@ public sealed class BackfillLegacyRowsMigrationTests(PostgresFixture postgres) :
     [Fact]
     public async Task UpReindexesOnlyTheNewestDocumentOfAUrl()
     {
-        var job = await PostgresTestData.InsertJob(Db);
+        var job = await PostgresTestData.InsertLegacyJob(Db);
         var url = await PostgresTestData.InsertUrl(Db, job, "https://a.example/x");
         var older = await Document(await PostgresTestData.InsertFetch(Db, url, "old"), null, """{"noIndex":true}""");
         var newer = await Document(await PostgresTestData.InsertFetch(Db, url, "new"), null, """{"noIndex":true}""");
@@ -112,7 +112,7 @@ public sealed class BackfillLegacyRowsMigrationTests(PostgresFixture postgres) :
     [Fact]
     public async Task UpAddsThePageToOldFetchEventsAndDropsTheOnesItCannotComplete()
     {
-        var job = await PostgresTestData.InsertJob(Db);
+        var job = await PostgresTestData.InsertLegacyJob(Db);
         var url = await PostgresTestData.InsertUrl(Db, job, "https://a.example/x");
         await PostgresTestData.Scalar<int>(Db,
             """

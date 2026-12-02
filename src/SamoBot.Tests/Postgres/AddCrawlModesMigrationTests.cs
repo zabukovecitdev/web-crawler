@@ -32,13 +32,6 @@ public sealed class AddCrawlModesMigrationTests(PostgresFixture postgres) : IAsy
             """SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = @table AND column_name = @name)""",
             new { table, name });
 
-    private Task<int> InsertLegacyJob(int? maxDepth, int? maxUrls) => PostgresTestData.Scalar<int>(Db,
-        """
-        INSERT INTO "CrawlJobs" ("Status", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls")
-        VALUES ('Running', '[]', '[]', @maxDepth, @maxUrls) RETURNING "Id"
-        """,
-        new { maxDepth, maxUrls });
-
     private async Task<CrawlSettings> SettingsOf(int id)
     {
         var json = await PostgresTestData.Scalar<string>(Db, """SELECT "Settings"::text FROM "CrawlJobs" WHERE "Id" = @id""", new { id });
@@ -48,8 +41,8 @@ public sealed class AddCrawlModesMigrationTests(PostgresFixture postgres) : IAsy
     [Fact]
     public async Task UpMakesOldJobsCustomJobsThatStayOnTheirHostsWithTheirOwnLimitsAndEachItsOwnToken()
     {
-        var limited = await InsertLegacyJob(3, 100);
-        var unlimited = await InsertLegacyJob(null, null);
+        var limited = await PostgresTestData.InsertLegacyJob(Db, 3, 100);
+        var unlimited = await PostgresTestData.InsertLegacyJob(Db);
 
         _scratch.MigrateUp(After);
 
@@ -106,7 +99,7 @@ public sealed class AddCrawlModesMigrationTests(PostgresFixture postgres) : IAsy
     [Fact]
     public async Task UpMarksNoExistingUrlAsASeedAndCountsNoRedirectHops()
     {
-        var job = await InsertLegacyJob(null, null);
+        var job = await PostgresTestData.InsertLegacyJob(Db);
         var url = await PostgresTestData.InsertUrl(Db, job, "https://a.example/");
 
         _scratch.MigrateUp(After);
