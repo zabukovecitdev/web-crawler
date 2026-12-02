@@ -36,6 +36,13 @@ public class CrawlPresetsConfigurationTests
     }
 
     [Fact]
+    public void TheUrlLimitOfAJobIs50000UnlessConfigured()
+    {
+        Presets().MaxUrlsPerJob.Should().Be(50_000);
+        Presets(("Crawler:MaxUrlsPerJob", "1200")).MaxUrlsPerJob.Should().Be(1200);
+    }
+
+    [Fact]
     public void AModeInTheConfigurationMayChangeABuiltInPreset()
     {
         var presets = Presets(("Crawler:Modes:spider:MaxUrls", "50"));

@@ -19,7 +19,7 @@ public class CrawlJobsControllerTests
 
     public CrawlJobsControllerTests()
     {
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now));
+        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), new CrawlPresets { MaxUrlsPerJob = 777 });
         _controller = new CrawlJobsController(service, _jobs, new FakeJobLinkReader())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
@@ -108,6 +108,15 @@ public class CrawlJobsControllerTests
         var created = result.Should().BeOfType<CreatedAtActionResult>().Subject;
         created.Value.Should().BeOfType<CrawlJobDto>().Which.Status.Should().Be("Pending");
         _frontier.AddedSeeds.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateStoresTheJobAsCustomWithTheServerUrlLimitWhenItHasNone()
+    {
+        var result = await _controller.Create(new CreateCrawlJobRequest { SeedUrls = ["https://a.example/"] });
+
+        var dto = result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().BeOfType<CrawlJobDto>().Subject;
+        (dto.Mode, dto.MaxUrls).Should().Be(("custom", 777));
     }
 
     [Fact]

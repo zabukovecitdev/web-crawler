@@ -21,8 +21,8 @@ public class CrawlsControllerTests
 
     public CrawlsControllerTests()
     {
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now));
-        _controller = new CrawlsController(service, new CrawlPresets())
+        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), new CrawlPresets { MaxUrlsPerJob = 777 });
+        _controller = new CrawlsController(service, new CrawlPresets { MaxUrlsPerJob = 777 })
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -100,7 +100,7 @@ public class CrawlsControllerTests
 
     [Theory]
     [InlineData("page", null, 6, false)]
-    [InlineData("site", null, null, false)]
+    [InlineData("site", null, 777, false)]
     [InlineData("spider", null, 500, true)]
     [InlineData("spider", 20, 20, true)]
     public async Task CreateStoresTheSettingsOfThePreset(string mode, int? linkLimit, int? maxUrls, bool external)

@@ -20,10 +20,10 @@ public class CrawlJobServiceTests
     public CrawlJobServiceTests()
     {
         _seeding = new SiteSeeder(_sitemaps, _seeds, _events);
-        _service = new CrawlJobService(_jobs, _frontier, _events, _seeding, new FakeTimeProvider(TestData.Now));
+        _service = new CrawlJobService(_jobs, _frontier, _events, _seeding, new FakeTimeProvider(TestData.Now), new CrawlPresets { MaxUrlsPerJob = 1000 });
     }
 
-    private static NewCrawlJob Request(params string[] seeds) => new(null, seeds, 2, 100, false);
+    private static NewCrawlJob Request(params string[] seeds) => NewCrawlJob.Custom(null, seeds, 2, 100, false);
 
     private CrawlJob AddJob(CrawlJobStatus status = CrawlJobStatus.Pending)
     {
@@ -51,6 +51,22 @@ public class CrawlJobServiceTests
         result.Value.Status.Should().Be(CrawlJobStatus.Pending);
         result.Value.AllowedHosts.Should().Equal("a.example", "b.example");
         _events.Published.Should().ContainSingle(e => e.JobId == 42 && e.EventType == CrawlEventTypes.JobCreated);
+    }
+
+    [Fact]
+    public async Task CreateLimitsAJobWithoutAUrlLimitToTheServerLimit()
+    {
+        var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, null, false), default);
+
+        result.Value.MaxUrls.Should().Be(1000);
+    }
+
+    [Fact]
+    public async Task CreateKeepsTheUrlLimitOfAJobThatHasOne()
+    {
+        var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, 5000, false), default);
+
+        result.Value.MaxUrls.Should().Be(5000);
     }
 
     [Fact]

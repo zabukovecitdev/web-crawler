@@ -10,7 +10,8 @@ public sealed class CrawlJobService(
     IUrlFrontier frontier,
     ICrawlEventPublisher events,
     SiteSeeder siteSeeder,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    CrawlPresets presets)
 {
     public async Task<Result<CrawlJob>> Create(NewCrawlJob request, CancellationToken ct)
     {
@@ -40,7 +41,7 @@ public sealed class CrawlJobService(
             return Result.Fail<Inserted>(problems.Select(problem => new Error(problem)));
         }
 
-        var created = CrawlJob.Create(request, timeProvider.GetUtcNow());
+        var created = CrawlJob.Create(request with { Settings = presets.WithCap(request.Settings) }, timeProvider.GetUtcNow());
         if (created.IsFailed)
         {
             return created.ToResult<Inserted>();
