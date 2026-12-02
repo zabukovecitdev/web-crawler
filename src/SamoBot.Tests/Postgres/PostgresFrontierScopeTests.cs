@@ -52,17 +52,18 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task ASeedThatRedirectsToItsWwwVariantAllowsItRequestsItsSitemapsAndReopensSeeding()
+    public async Task ASeedThatRedirectsToItsWwwVariantAllowsItRequestsItsSitemapsAndReopensSeedingFromTheStart()
     {
         var url = await ClaimOneOf("https://a.example/", """["a.example"]""", true, "WwwVariant");
         await PostgresTestData.Scalar<int>(
-            postgres.DataSource, """UPDATE "CrawlJobs" SET "SitemapSeededAt" = @now WHERE "Id" = @id RETURNING 1""", new { now = TestData.Now, id = url.CrawlJobId });
+            postgres.DataSource, """UPDATE "CrawlJobs" SET "SitemapSeededAt" = @now, "SitemapSeedCursor" = 9 WHERE "Id" = @id RETURNING 1""", new { now = TestData.Now, id = url.CrawlJobId });
 
         await Frontier().Complete(url, new Redirected("https://www.a.example/").ToUpdate(url, TestData.Now), Fetch(), default);
 
         (await AllowedHostsOf(url.CrawlJobId)).Should().Contain("www.a.example");
         var job = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "CrawlJobs" WHERE "Id" = @id""", new { id = url.CrawlJobId });
         ((object?)job.SitemapSeededAt).Should().BeNull();
+        ((long)job.SitemapSeedCursor).Should().Be(0);
         var requests = await PostgresTestData.Scalar<long>(
             postgres.DataSource, """SELECT count(*) FROM "SitemapRequests" WHERE "Host" = 'www.a.example' AND "CompletedAt" IS NULL""");
         requests.Should().Be(1);

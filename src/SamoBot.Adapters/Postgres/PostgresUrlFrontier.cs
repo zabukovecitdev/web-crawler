@@ -80,7 +80,8 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
     private const string AllowHostSql = $"""
         WITH allowed AS (
             UPDATE "{TableNames.CrawlJobs}"
-            SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text, "SitemapSeededAt" = NULL
+            SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text, "SitemapSeededAt" = NULL,
+                "SitemapSeedCursor" = 0
             WHERE "Id" = @JobId AND NOT jsonb_exists("AllowedHosts"::jsonb, @Host)
             RETURNING "SeedFromSitemap"
         )

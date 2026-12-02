@@ -84,7 +84,7 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SeedReadyKeepsToTheUrlCapOfTheJobButCountsWhatTheSitemapHeld()
+    public async Task SeedReadyKeepsToTheUrlCapOfTheJobAndCountsWhatItInserted()
     {
         await Walked(5);
         var jobId = await SiteJob();
@@ -93,7 +93,7 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
         await SeedReady();
 
         (await Discovered(jobId)).Should().Be(2);
-        (await Reloaded(jobId)).SitemapUrlCount.Should().Be(5);
+        (await Reloaded(jobId)).SitemapUrlCount.Should().Be(2);
     }
 
     [Fact]

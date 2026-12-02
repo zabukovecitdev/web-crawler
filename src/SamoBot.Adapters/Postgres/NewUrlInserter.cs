@@ -39,11 +39,14 @@ internal static class NewUrlInserter
             ORDER BY n.ord
             ON CONFLICT ("CrawlJobId", "NormalizedUrl") DO NOTHING
             RETURNING "Host"
+        ),
+        added AS (
+            INSERT INTO "{TableNames.Hosts}" ("Host", "NextAllowedAt") SELECT DISTINCT "Host", @Now FROM inserted ON CONFLICT DO NOTHING
         )
-        INSERT INTO "{TableNames.Hosts}" ("Host", "NextAllowedAt") SELECT DISTINCT "Host", @Now FROM inserted ON CONFLICT DO NOTHING
+        SELECT count(*)::int FROM inserted
         """;
 
-    public static Task Insert(
+    public static Task<int> Insert(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         int crawlJobId,
@@ -53,10 +56,10 @@ internal static class NewUrlInserter
     {
         if (urls.Count == 0)
         {
-            return Task.CompletedTask;
+            return Task.FromResult(0);
         }
 
         var parameters = new { JobId = crawlJobId, Links = JsonSerializer.Serialize(urls, JsonDefaults.Options), Now = now };
-        return connection.ExecuteAsync(new CommandDefinition(InsertSql, parameters, transaction, cancellationToken: ct));
+        return connection.ExecuteScalarAsync<int>(new CommandDefinition(InsertSql, parameters, transaction, cancellationToken: ct));
     }
 }
