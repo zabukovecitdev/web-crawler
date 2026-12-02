@@ -5,12 +5,13 @@ by how fast it answers, and refuses to connect to private addresses. PostgreSQL 
 the parsed pages, the jobs and the events all live in one database. Crawled pages are indexed in Meilisearch, and an MCP server
 makes that search available to AI assistants.
 
-A crawl starts with one choice, a mode:
+A crawl starts with one choice, a mode. A mode is a named preset of the settings every crawl has (stay on one host or follow links
+out, number of pages, depth, sitemap seeding, redirects), and new modes are added in configuration (`Crawler:Modes`):
 
 | Mode | For | What it does |
 |---|---|---|
 | **Single page** | Ad hoc questions | Fetches one URL, indexes it and returns it as Markdown. Follows redirects, no links. |
-| **Whole site** | Indexing a site | Seeds from the sitemaps of the host, then follows links on that host only. A server cap (`Crawler:SiteModeMaxUrls`, 50,000) applies. |
+| **Whole site** | Indexing a site | Seeds from the sitemaps of the host, then follows links on that host only. A server cap (`Crawler:MaxUrlsPerJob`, 50,000) applies. |
 | **Spider** | Exploring outward | Follows links, also to other sites, up to a link limit (500 by default, at most 10,000) and a depth (3, at most 10). |
 
 ```

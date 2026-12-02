@@ -9,52 +9,72 @@ a whole site indexed, must know them all. Three intents cover what people ask fo
 
 ## Decision
 
-**Three modes** (`CrawlMode`, `CrawlModeRules` in `Core/Domain`). The rules are one pure function. `CrawlJob.Create` applies them
-and nothing else decides a limit.
+**Every crawl is defined by the same generic settings, and a mode is a named preset of them.** The engine (the frontier, the
+parser, the seeder, the completion check and the status) reads the settings of the job and never its mode name. The mode is stored
+on the job (`CrawlJobs.Mode`) only to show it and to return it from the API. A new mode is a new entry in configuration, with no
+code change.
 
-| Mode | For | Follows links | MaxDepth | MaxUrls | FollowExternalLinks |
-|---|---|---|---|---|---|
-| `Page` | one URL as Markdown | no | 0 | 6 (the URL and 5 redirects) | false |
-| `Site` | every page of one host | same host | none | `Crawler:SiteModeMaxUrls` (50,000) | false |
-| `Spider` | exploring outward | same host and other hosts | `maxDepth` (3, at most 10) | `linkLimit` (500, at most 10,000) | true |
+| Setting (`CrawlSettings`) | Meaning | `page` | `site` | `spider` |
+|---|---|---|---|---|
+| `MaxDepth` | Link levels below the seed; `0` is the seed alone; none is unlimited | 0 | none | 3 |
+| `MaxUrls` | URLs the job may store; none means all, up to `Crawler:MaxUrlsPerJob` | 6 (the URL and 5 redirects) | none (all) | 500 |
+| `FollowExternalLinks` | Follow links out to other hosts, not only on the hosts of the job | false | false | true |
+| `SeedFromSitemap` | Seed from the sitemaps of the hosts, and wait for them before completing | false | true | false |
+| `RedirectScope` | Where a redirect of the seed may lead: `SameHost`, `WwwVariant` (the `www.` or bare form of the host) or `AnyHost` | `AnyHost` | `WwwVariant` | `SameHost` |
 
-- **Site follows same-host links as well as sitemap URLs.** A site without a sitemap still gets crawled.
-- **Site seeds from the sitemaps** (`SiteSeeder`, `PostgresSiteSeedStore`). Starting a Site job only requests a sitemap walk for each
-  of its hosts (`ISitemapStore.RequestRefresh`, an upsert that the next loop run claims; a walk already running is left alone, and
-  sitemaps read less than 24 hours ago are not walked again). Nothing is seeded inside the HTTP request. One reconciler, run by
-  the sitemap worker on every tick (`SiteSeeder.SeedReady`), seeds every running Site job with `SitemapSeededAt` NULL whose allowed
-  hosts all have a finished request: `CompletedAt` set by the owner of the lease, or abandoned (`SitemapBatchHandler.MaxAttempts`
-  claims used and the lease expired). Each job is seeded in its own transaction: the sitemap URLs of its hosts become depth-0
-  URLs in chunks of 5,000 through `NewUrlInserter` (the cap still applies, and reading stops once the cap is reached), and
-  `SitemapSeededAt` and `SitemapUrlCount` are set in the same transaction. A crash or a redeploy between a walk and the seeding
-  only delays the seeding to the next tick. A host with no sitemap seeds 0 URLs, and so does an abandoned host, so a Site job
-  never waits for ever. `CompleteSql` does not complete a Site job that is not seeded.
-- **Spider follows links to other hosts.** Same-host and other-host links count against one link limit. Politeness, robots.txt
-  and the connect-time address check (ADR 0002) apply per host as before, so a link to `http://10.0.0.1/` ends as `blocked-address`.
-- **Page follows a redirect to another host** (for example `http://site` to `https://www.site`), but only a redirect: depth 0, at
-  most 5 hops. It follows no link. `Redirected` names the host to allow: any host for Page, only the `www.` variant of the redirecting host
-  for Site (a depth-0 seed), none for Spider; the frontier adds it to the job. This narrows the Site rule, which first allowed any
-  host a seed redirected to. An apex to `www` redirect does not end the crawl at one page: the alias is allowed, its sitemaps are
-  requested and seeding waits for them (an alias added after seeding reopens it). A Site seed that redirects to a different domain
-  stops at one page, and the status answers `completed` with the `error` sentence "The URL redirects to another domain, which a site
-  crawl does not follow".
-- **robots.txt is obeyed in every mode** (ADR 0005). Page reports "robots.txt disallows this page" instead of fetching.
-- **Existing jobs become `Spider` with `FollowExternalLinks = false`**, which is how they behave. `POST /api/v1/crawl-jobs`
-  stays and creates such jobs.
+`CrawlPresets` (`Core/Domain`) holds the presets: `Crawler:Modes` binds to a dictionary of `CrawlPreset`, and the three above are
+built in. `docs/operations.md` shows how to add one. `CrawlJob.Create` copies the settings to the job and nothing else decides a
+limit. `Crawler:MaxUrlsPerJob` (default 50,000) becomes the `MaxUrls` of every job that has none, so "all" is bounded.
+
+A request may override only `linkLimit` (`MaxUrls`, 1 to 10,000), `maxDepth` (0 to 10) and `followExternalLinks`, for any mode:
+"Whole site with depth 2" is `{ "mode": "site", "maxDepth": 2 }`. The other settings belong to the preset. A preset may be changed
+in configuration but not by a request, which keeps what a person can ask for small.
+
+What the settings drive, in the engine:
+
+- **`MaxDepth`, `MaxUrls`, `FollowExternalLinks`** decide which links the parser and the frontier store (`JobScope`,
+  `NewUrlInserter`), as before.
+- **`SeedFromSitemap`** makes starting the job request a sitemap walk for each of its hosts (`SiteSeeder`,
+  `ISitemapStore.RequestRefresh`, an upsert that the next loop run claims; a walk already running is left alone, and sitemaps read
+  less than 24 hours ago are not walked again). Nothing is seeded inside the HTTP request. One reconciler, run by the sitemap worker
+  on every tick (`SiteSeeder.SeedReady`, `PostgresSiteSeedStore`), seeds every running job with `SeedFromSitemap` and
+  `SitemapSeededAt` NULL whose allowed hosts all have a finished request: `CompletedAt` set by the owner of the lease, or abandoned
+  (`SitemapBatchHandler.MaxAttempts` claims used and the lease expired). The sitemap URLs of its hosts become depth-0 URLs in chunks
+  of 5,000 through `NewUrlInserter`, up to the `MaxUrls` of the job. A crash or a redeploy between a walk and the seeding only
+  delays the seeding to the next tick. A host with no sitemap seeds 0 URLs, and so does an abandoned host, so a job never waits for
+  ever. `CompleteSql` does not complete a job with `SeedFromSitemap` that is not seeded.
+- **`RedirectScope`** tells `Redirected` which host to allow when a depth-0 seed redirects: any host (`AnyHost`), only the
+  `www.` variant of the host (`WwwVariant`), or none (`SameHost`); the frontier adds the host to the job and, for a job with
+  `SeedFromSitemap`, requests its sitemaps and reopens seeding. An apex to `www` redirect therefore does not end a whole-site crawl at
+  one page. A seed that redirects to a different domain under `WwwVariant` or `SameHost` stops at one page, and the status answers
+  `completed` with the `error` sentence "The URL redirects to another domain, which a site crawl does not follow".
+- **A depth of 0 shows a page result.** The status of a job with `MaxDepth` 0 carries `result` (the card and the Markdown of the one
+  page), says "The crawl was cancelled" when cancelled, is `failed` when it completes with no stored page, and stays `running` while
+  that page is parsed or indexed. `limit` is the `MaxUrls` of any other job, so a whole-site crawl reports the server limit.
+- **robots.txt is obeyed in every mode** (ADR 0005), and so are politeness and the connect-time address check (ADR 0002): a link to
+  `http://10.0.0.1/` ends as `blocked-address`.
+- **Existing jobs** keep their behaviour: same host, their own depth and limit, no seeding. Migration 032 backfills the settings from
+  the old mode and names them `custom`; `POST /api/v1/crawl-jobs` stays and creates `custom` jobs (without a limit they get
+  `Crawler:MaxUrlsPerJob`).
 
 **Token.** `CrawlJobs.Token` is a UUID, unique, set when the job is created. It is not guessable and does not reveal how many
 jobs exist. The dashboard keeps its numeric routes, and the status response carries both.
 
 **API** (`CrawlsController`, `CrawlStatusService`; see `docs/api-contract.md`).
-- `POST /api/v1/crawls` answers `202` with the token and a `Location` header. `linkLimit` and `maxDepth` belong to `spider` only.
+- `POST /api/v1/crawls` answers `202` with the token and a `Location` header. `mode` is the name of a preset (unknown is `400`);
+  `linkLimit`, `maxDepth` and `followExternalLinks` override it.
 - `GET /api/v1/crawls/{token}` always answers `200` (never `202`), with `Retry-After: 2` while the crawl is not done, and `404` for
   an unknown token. A client has one code path.
-- Status words: `queued`, `discovering` (Site only, while its sitemaps are read), `running`, `completed`, `failed`,
-  `cancelled`. A Page crawl that completes with no stored page is `failed`, and `error` holds the reason in one sentence.
+- Status words: `queued`, `discovering` (only for a job with `SeedFromSitemap`, while its sitemaps are read), `running`,
+  `completed`, `failed`, `cancelled`. A crawl with depth 0 that completes with no stored page is `failed`, and `error` holds the
+  reason in one sentence.
 
 ## Alternatives considered
 
-- One generic form with every setting: it keeps the three intents hidden behind eight fields.
+- One generic form with every setting: it keeps the three intents hidden behind eight fields. The settings exist, but a person picks
+  a preset.
+- Locking a setting in a preset: not needed yet, since a request can override only three settings.
+- Branching on the mode name in the engine: every new mode would need a code change in six places.
 - A sitemap-only mode: a site without a sitemap would not be crawled, and a sitemap lists less than the site links to.
 - A sequential job id as the public handle: guessable, and it exposes the job count.
 
@@ -62,12 +82,13 @@ jobs exist. The dashboard keeps its numeric routes, and the status response carr
 
 - The UUID token is a convenience, not a security boundary. `GET /api/v1/crawl-jobs` lists the tokens of every job to any signed-in
   user, and `GET /api/v1/crawls/{token}` checks the sign-in, not the owner. Owner checks need a decision on shared crawls first.
-- Legacy jobs (created before modes, or by `POST /api/v1/crawl-jobs`) are reported as `spider`, because that is how they behave.
-  A `custom` mode that keeps their exact settings was left out.
 - The status endpoint is polled (`Retry-After: 2`) while the dashboard also listens to SignalR. One of the two could carry the
   status for both; polling stays because API clients have no hub.
 
 ## Consequences
 
-- `Spider` is the only mode with a user limit. A server cap protects `Site`.
-- The Page rule `MaxUrls = 6` is the redirect limit: a longer chain stops, and the crawl fails.
+- A new mode is configuration: `docs/operations.md` has an example, and `PostgresNewPresetTests` crawls with one built from
+  configuration through the frontier, the completion check and the status.
+- One server cap, `Crawler:MaxUrlsPerJob`, protects every job that asks for all pages.
+- The `page` preset's `MaxUrls = 6` is the redirect limit: a longer chain stops, and the crawl fails.
+- A preset with depth 0 is shown as a single page result, whatever its name.
