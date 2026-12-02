@@ -71,12 +71,12 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
     [Fact]
     public async Task AWwwVariantRedirectOfAJobThatDoesNotSeedFromTheSitemapRequestsNoSitemap()
     {
-        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", false, "WwwVariant");
+        var url = await ClaimOneOf("https://c.example/", """["c.example"]""", false, "WwwVariant");
 
-        await Frontier().Complete(url, new Redirected("https://www.a.example/").ToUpdate(url, TestData.Now), Fetch(), default);
+        await Frontier().Complete(url, new Redirected("https://www.c.example/").ToUpdate(url, TestData.Now), Fetch(), default);
 
-        (await AllowedHostsOf(url.CrawlJobId)).Should().Contain("www.a.example");
-        var requests = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "SitemapRequests" WHERE "Host" = 'www.a.example'""");
+        (await AllowedHostsOf(url.CrawlJobId)).Should().Contain("www.c.example");
+        var requests = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "SitemapRequests" WHERE "Host" = 'www.c.example'""");
         requests.Should().Be(0);
     }
 }
