@@ -40,7 +40,7 @@ What the settings drive, in the engine:
   on every tick (`SiteSeeder.SeedReady`, `PostgresSiteSeedStore`), seeds every running job with `SeedFromSitemap` and
   `SitemapSeededAt` NULL whose allowed hosts all have a finished request: `CompletedAt` set by the owner of the lease, or abandoned
   (`SitemapBatchHandler.MaxAttempts` claims used and the lease expired). The sitemap URLs of its hosts become depth-0 URLs in chunks
-  of 5,000 through `NewUrlInserter`, up to the `MaxUrls` of the job. A crash or a redeploy between a walk and the seeding only
+  of 5,000 through `NewUrlInserter`, until the job holds its `MaxUrls` URLs, so URLs that repeat after normalisation do not leave it short. `SitemapUrlCount` (the `urls` of the status) is the number inserted. The seeding holds a lease, not a row lock: each chunk is one short transaction that inserts the URLs and moves the cursor and the count, so pause, cancel and a new allowed host are never blocked, a job paused mid-seed stops at the next chunk, and a seeding that died resumes from its cursor when the lease (5 minutes, renewed with every chunk) expires. A crash or a redeploy between a walk and the seeding only
   delays the seeding to the next tick. A host with no sitemap seeds 0 URLs, and so does an abandoned host, so a job never waits for
   ever. `CompleteSql` does not complete a job with `SeedFromSitemap` that is not seeded.
 - **`RedirectScope`** tells `Redirected` which host to allow when a depth-0 seed redirects: any host (`AnyHost`), only the
