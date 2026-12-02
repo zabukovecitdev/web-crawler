@@ -34,6 +34,7 @@ locked, a whole site takes a depth and a page limit, a spider also whether to fo
    |  index loop --> Meilisearch                          |
    |  completion loop (marks finished jobs)               |
    |  sitemap loop (sitemaps of finished jobs' hosts)     |
+   |  seeding loop (sitemap URLs into waiting crawls)     |
    +------------------------------------------------------+
 ```
 
@@ -57,7 +58,8 @@ curl -H "X-Api-Key: $DASHBOARD_API_KEY" -H 'Content-Type: application/json' \
 curl -H "X-Api-Key: $DASHBOARD_API_KEY" http://localhost:5080/api/v1/crawls/{token}
 ```
 
-`mode` is `page`, `site` or `spider` (`spider` also takes `linkLimit` and `maxDepth`). For a `page`, the status has
+`mode` is a preset listed by `GET /api/v1/crawl-modes` (`page`, `site` or `spider`, or one added in configuration). `site` and
+`spider` take `linkLimit` and `maxDepth`, `spider` also `followExternalLinks`; a `page` takes none. For a `page`, the status has
 `result.markdownUrl` when it is done. See [docs/api-contract.md](docs/api-contract.md).
 
 ## Interesting parts

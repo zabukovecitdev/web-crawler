@@ -115,8 +115,9 @@ The settings are stored on the job, so changing a mode or a limit affects new cr
 
 A crawl with `SeedFromSitemap` (the `site` mode, and any mode of yours that sets it) waits for the sitemaps of its hosts. The
 `SiteSeedBatchHandler` loop of the worker does that every second: it requests a sitemap walk for each host the crawl still waits
-for, and adds the sitemap URLs once every host is read, up to the URL limit of the crawl. The API takes no part, so a worker must
-be running for such a crawl to leave `discovering`. A sitemap that was read within 24 hours is reused; a host whose walk gave up
+for, and adds the sitemap URLs once every host is read, up to the URL limit of the crawl. It seeds one host at a time in chunks of
+5,000 URLs, with a progress row per job and host (`JobSeedHosts`). The API takes no part, so a worker must be running for such a
+crawl to leave `discovering`. A sitemap that was read within 24 hours is reused; a host whose walk gave up
 counts as having no sitemap. See [ADR 0008](adr/0008-sitemaps.md).
 
 Migration `031_AddCrawlModes` drops the old `MaxDepth` and `MaxUrls` columns of `CrawlJobs`, which a worker of the previous version
@@ -264,8 +265,8 @@ dotnet test src/SamoBot.Tests --filter "Category=Integration"   # needs Docker
 
 `scripts/smoke-test.sh` checks a running stack end to end: the API probes, the API key, a crawl of one public page
 (`https://example.com/` by default, `SMOKE_URL` and `SMOKE_QUERY` change it), search, the stored page and its Markdown, the three crawl modes
-through `POST /api/v1/crawls` (the spider check starts at `SMOKE_SPIDER_URL`, an IANA page that links to other hosts), and
-the dashboard with its `/api` proxy. It needs internet access and `DASHBOARD_API_KEY` from `.env`:
+through `POST /api/v1/crawls` (the whole site check asserts that the crawl completes and was seeded, not what the sitemap holds;
+the spider check crawls `SMOKE_SPIDER_URL`, an IANA page, with a link limit of 3 and asserts the limit), and the dashboard with its `/api` proxy. It needs internet access and `DASHBOARD_API_KEY` from `.env`:
 
 ```bash
 docker compose up -d --build

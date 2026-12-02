@@ -62,8 +62,9 @@ Blocked when robots.txt disallows it for our user agent. `SitemapEntry.Normalize
 - **A job is seeded when every allowed host has a seeded row.** `SitemapSeededAt` and `SitemapUrlCount` (the `urls` of the
   status) are derived from the rows (`SeedSql`), and the completion gate of `CompleteSql` asks the same. A redirect that adds a host
   only appends it to `AllowedHosts` and requests its walk: the job is unseeded again, the hosts that were seeded stay as they are,
-  and only the new host is seeded when its walk is done. The `SitemapSeeded` event is published by the chunk that seeded the last
-  host, which is exactly one transaction, because chunks of a job are serialized by the job row lock.
+  and only the new host is seeded when its walk is done. The `SitemapSeeded` event is published when the last
+  host is seeded: `SeedReady` returns the jobs it finished and `Reconcile` publishes one event for each. A job is finished once, because chunks
+  of a job are serialized by the job row lock and the cursor fence.
 - **One lock order.** `NewUrlInserter` takes the job row (`FOR NO KEY UPDATE`) in its own statement before every insert, so seeding,
   parsing, redirects and the seeds lock the job row first and `DiscoveredUrls` second, and the number of free slots under `MaxUrls`
   is counted after the lock. Parsing of one job commits one after the other at that point.

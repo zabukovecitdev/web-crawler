@@ -134,12 +134,32 @@ under `Defaults` and the names of the settings a request may replace under `Over
 Migration `031_AddCrawlModes` holds all the schema of this feature: `CrawlJobs.Mode` (64 characters, default `custom`),
 `Settings jsonb` (existing rows get the defaults with their old `MaxDepth` and `MaxUrls`, and the two old columns are dropped),
 `Token` (unique), the table `JobSeedHosts` (the sitemap seeding progress, one row per job and host; `SitemapSeededAt` and
-`SitemapUrlCount` of a job are derived from it) and `DiscoveredUrls.IsSeed` and `RedirectHops`. Migration 032 adds the
-`SitemapUrls (Host, Id)` index that the seeding reads use, concurrently (ADR 0010). It sets a `lock_timeout`, and its `Down` throws, because clients hold the tokens
-(ADR 0010). Migrations 031 to 033 were never released (they are not on `main`), so they were merged into this one, and the old 032 was
-replaced by the index migration. **A database that already ran the old 031, 032 or 033 needs a manual reset** (recreate it, for
-example `docker compose down -v`), because the migration table records them as applied. Stop the workers before migrating, because
-a worker of the old version reads the columns that 031 drops (`docs/operations.md`).
+`SitemapUrlCount` of a job are derived from it) and `DiscoveredUrls.IsSeed` and `RedirectHops`. Migration `032` adds the
+`SitemapUrls (Host, Id)` index that the seeding reads use, with `CREATE INDEX CONCURRENTLY` (ADR 0010). 031 sets a `lock_timeout`,
+and its `Down` throws, because clients hold the tokens (ADR 0010).
+
+Earlier builds of this branch had 031 to 033, which were never released (they are not on `main`), so they were merged into 031 and
+the index became 032. **A database that already ran one of those builds needs a manual reset** (recreate it, for example
+`docker compose down -v`), because the migration table records them as applied. Stop the workers before migrating, because a worker
+of the old version reads the columns that 031 drops (`docs/operations.md`).
+
+## Reviewing this feature
+
+| Concern | Where |
+|---|---|
+| The settings and their defaults | `src/SamoBot.Core/Domain/CrawlSettings.cs`, `RedirectScope.cs` |
+| Presets, locks and limits | `CrawlPreset.cs`, `CrawlPresetOptions.cs`, `CrawlLimits.cs`, `OverridableSettings.cs` in `Core/Domain`; the start checks in `src/SamoBot.Adapters/Crawling/CrawlPresetValidator.cs` |
+| The request and its overrides | `src/SamoBot.Api/Contracts/CrawlRequestMapper.cs`, `CrawlsController.cs` |
+| `GET /crawl-modes` and the settings DTO | `CrawlModesController.cs`, `Contracts/CrawlModeContracts.cs` |
+| The status | `src/SamoBot.Core/Jobs/CrawlStatusService.cs`, `JobLinkReaderExtensions.cs` (`FinalLink`), `LinkReasons.cs`, `Api/Controllers/CrawlStatusController.cs` |
+| What the settings do to links | `Core/Parsing/JobScope.cs`, `Core/Domain/CrawlOutcome.cs` (redirects), `Adapters/Postgres/NewUrlInserter.cs`, `JobSettingsSql.cs` |
+| Frontier, redirects and completion | `Adapters/Postgres/PostgresUrlFrontier.cs`, `PostgresCrawlJobRepository.cs` (`CompleteSql`) |
+| Sitemap seeding | `Core/Sitemaps/SiteSeeder.cs`, `SiteSeedBatchHandler.cs`; `Adapters/Postgres/PostgresSiteSeedStore.cs`, `SeedSql.cs`, `JobLock.cs`; ADR 0008 |
+| Schema | `src/SamoBot.Migrations/Migrations/031_AddCrawlModes.cs`, `032_AddSitemapUrlsHostIdIndex.cs` |
+| The dashboard flow | `src/frontend/src/features/crawl/`: `NewCrawlDialog.tsx`, `ModePicker.tsx`, `ModeSettingsForm.tsx`, `crawl-modes.ts` (form rules), `crawl-problems.ts` (server field errors) |
+| The status view | `CrawlModeSection.tsx`, `PageResultCard.tsx`, `crawl-status.ts`, `useCrawlStatus.ts` (polling) |
+| Mocks for the dashboard | `src/frontend/src/mocks/data/crawlModes.ts`, `crawls.ts`, `mocks/handlers/crawls.ts` |
+| Tests | `src/SamoBot.Tests`: `Api/Crawl*Tests.cs`, `Domain/CrawlPresetOptionsTests.cs`, `Composition/CrawlPreset*Tests.cs`, `Jobs/CrawlStatusServiceTests.cs`, `Postgres/PostgresSiteSeed*Tests.cs`, `PostgresNewPresetTests.cs`; the frontend `*.test.ts(x)` beside their files; `scripts/smoke-test.sh` |
 
 ## Alternatives considered
 
@@ -157,12 +177,19 @@ a worker of the old version reads the columns that 031 drops (`docs/operations.m
 - The UUID token is a convenience, not a security boundary. `GET /api/v1/crawl-jobs` lists the tokens of every job to any
   signed-in user, and `GET /api/v1/crawls/{token}` checks the sign-in, not the owner. Owner checks need a decision on shared
   crawls first.
+- A sitemap walk that found no file and had only transient failures (timeouts, 5xx) is still a completed walk: it keeps the old
+  data and counts as fresh for 24 hours (`SiteSeeder.FreshFor`), so a crawl in that window seeds from the old data, or from none.
+- Seeding serialises the commits of one job: a chunk and every parse commit of the same job take the job row lock, so a large
+  seeding of 5,000 URLs per chunk briefly delays the parsing of that job.
+- A job of the mode `custom` (made by `POST /api/v1/crawl-jobs` or before modes) has no preset: it has the default settings, so it
+  stays on its hosts and never seeds from a sitemap.
 - The status endpoint is polled (`Retry-After: 2`) while the dashboard also listens to SignalR. One of the two could carry the
   status for both; polling stays because API clients have no hub.
+- A paused job is reported as `running` with `done` false, so a client polls a job that waits for a person.
 - `Overridable` names of a configured preset are added to those of the built-in preset of the same name, so configuration cannot
   lock a setting of a built-in mode. A preset of another name can.
-- The off-site redirect sentence of the status is chosen by the scope of the job, not by the host the redirect went to, which the
-  status does not know.
+- The status does not expose the target of a rejected redirect. The off-site redirect sentence is chosen by the scope of the job,
+  not by the host the redirect went to; naming the host would need it stored on the link.
 
 ## Consequences
 
