@@ -39,6 +39,7 @@ public class ServiceRegistrationTests
     [InlineData(typeof(IndexBatchHandler))]
     [InlineData(typeof(JobCompletionHandler))]
     [InlineData(typeof(SitemapBatchHandler))]
+    [InlineData(typeof(SiteSeedBatchHandler))]
     [InlineData(typeof(CrawlJobService))]
     public async Task ResolveBuildsEachHandlerAndServiceWithAllItsDependencies(Type type)
     {

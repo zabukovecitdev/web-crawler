@@ -8,7 +8,11 @@ public sealed class FakeEventPublisher : ICrawlEventPublisher
 
     public Task Publish(int crawlJobId, string eventType, object payload, CancellationToken ct)
     {
-        Published.Add((crawlJobId, eventType, payload));
+        lock (Published)
+        {
+            Published.Add((crawlJobId, eventType, payload));
+        }
+
         return Task.CompletedTask;
     }
 }

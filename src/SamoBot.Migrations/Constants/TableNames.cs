@@ -16,5 +16,6 @@ internal static class TableNames
         public const string SitemapUrls = "SitemapUrls";
         public const string SitemapRequests = "SitemapRequests";
         public const string Links = "Links";
+        public const string JobSeedHosts = "JobSeedHosts";
     }
 }

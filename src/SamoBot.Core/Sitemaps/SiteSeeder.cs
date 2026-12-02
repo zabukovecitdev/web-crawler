@@ -7,24 +7,15 @@ public sealed class SiteSeeder(ISitemapStore sitemaps, ISiteSeedStore seeds, ICr
 {
     public static readonly TimeSpan FreshFor = TimeSpan.FromHours(24);
 
-    public async Task Begin(CrawlJob job, CancellationToken ct)
+    public async Task<int> Reconcile(CancellationToken ct)
     {
-        if (!job.Settings.SeedFromSitemap || job.SitemapSeededAt is not null)
-        {
-            return;
-        }
-
-        foreach (var host in job.AllowedHosts)
-        {
-            await sitemaps.RequestRefresh(host, FreshFor, ct);
-        }
-    }
-
-    public async Task SeedReady(CancellationToken ct)
-    {
-        foreach (var site in await seeds.SeedReady(SitemapBatchHandler.MaxAttempts, ct))
+        await sitemaps.RequestWaitingHosts(FreshFor, ct);
+        var seeded = await seeds.SeedReady(SitemapBatchHandler.MaxAttempts, ct);
+        foreach (var site in seeded)
         {
             await events.Publish(site.CrawlJobId, CrawlEventTypes.SitemapSeeded, new { urls = site.Urls }, ct);
         }
+
+        return seeded.Count;
     }
 }

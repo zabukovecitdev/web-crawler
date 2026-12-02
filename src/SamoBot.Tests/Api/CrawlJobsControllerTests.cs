@@ -6,7 +6,6 @@ using SamoBot.Api.Contracts;
 using SamoBot.Api.Controllers;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
-using SamoBot.Core.Sitemaps;
 using SamoBot.Tests.Fakes;
 
 namespace SamoBot.Tests.Api;
@@ -20,7 +19,7 @@ public class CrawlJobsControllerTests
     public CrawlJobsControllerTests()
     {
         var limits = new CrawlLimits { MaxUrlsPerJob = 777 };
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), limits);
+        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new FakeTimeProvider(TestData.Now), limits);
         _controller = new CrawlJobsController(service, _jobs, new FakeJobLinkReader(), limits)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }

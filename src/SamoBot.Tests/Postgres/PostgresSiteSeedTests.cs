@@ -170,6 +170,22 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AJobDoesNotCompleteWhileAHostAddedAfterItWasSeededIsNotSeeded()
+    {
+        await Walked(0);
+        var jobId = await SiteJob();
+        await SeedReady();
+        await PostgresTestData.Scalar<int>(
+            postgres.DataSource, """UPDATE "CrawlJobs" SET "AllowedHosts" = '["a.example","www.a.example"]' WHERE "Id" = @jobId RETURNING 1""", new { jobId });
+
+        (await Finished()).Should().BeEmpty();
+        await Walked(0, "www.a.example");
+        await SeedReady();
+
+        (await Finished()).Should().Equal(jobId);
+    }
+
+    [Fact]
     public async Task SeedReadyWaitsForAHostThatHasNoRequestOrAWalkInProgress()
     {
         await SiteJob();
@@ -226,46 +242,122 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
         (await Discovered(jobId)).Should().Be(5);
     }
 
-    [Fact]
-    public async Task RequestRefreshQueuesTheHostAndReportsItAsNotFresh()
-    {
-        (await Store.RequestRefresh(Host, SiteSeeder.FreshFor, default)).Should().BeFalse();
+    private Task RequestWaiting() => Store.RequestWaitingHosts(SiteSeeder.FreshFor, default);
 
-        (await Store.ClaimNext(Lease, default))!.Host.Should().Be(Host);
+    private async Task<List<string>> Claimed()
+    {
+        var hosts = new List<string>();
+        while (await Store.ClaimNext(Lease, default) is { } claim)
+        {
+            hosts.Add(claim.Host);
+        }
+
+        return hosts;
     }
 
     [Fact]
-    public async Task RequestRefreshReportsSitemapsReadWithinTheLastDayAsFreshAndQueuesNothing()
+    public async Task RequestWaitingHostsQueuesEveryAllowedHostOfARunningUnseededSiteJob()
+    {
+        await SiteJob("""["a.example","www.a.example"]""");
+
+        await RequestWaiting();
+
+        (await Claimed()).Should().BeEquivalentTo("a.example", "www.a.example");
+    }
+
+    [Fact]
+    public async Task RequestWaitingHostsReadsSitemapsReadWithinTheLastDayAsFreshAndQueuesNothing()
     {
         await Walked(1);
+        await SiteJob();
         _time.Advance(TimeSpan.FromHours(23));
 
-        (await Store.RequestRefresh(Host, SiteSeeder.FreshFor, default)).Should().BeTrue();
+        await RequestWaiting();
 
-        (await Store.ClaimNext(Lease, default)).Should().BeNull();
+        (await Claimed()).Should().BeEmpty();
     }
 
     [Fact]
-    public async Task RequestRefreshQueuesSitemapsReadMoreThanADayAgo()
+    public async Task RequestWaitingHostsQueuesSitemapsReadMoreThanADayAgo()
     {
         await Walked(1);
+        await SiteJob();
         _time.Advance(TimeSpan.FromHours(25));
 
-        (await Store.RequestRefresh(Host, SiteSeeder.FreshFor, default)).Should().BeFalse();
+        await RequestWaiting();
 
-        (await Store.ClaimNext(Lease, default))!.Host.Should().Be(Host);
+        (await Claimed()).Should().Equal(Host);
     }
 
     [Fact]
-    public async Task RequestRefreshDuringARunningWalkDoesNotStartASecondOne()
+    public async Task RequestWaitingHostsDuringARunningWalkDoesNotStartASecondOne()
     {
+        await SiteJob();
         await Store.Enqueue(Host, default);
         var claim = (await Store.ClaimNext(Lease, default))!;
         _time.Advance(TimeSpan.FromMinutes(1));
 
-        await Store.RequestRefresh(Host, SiteSeeder.FreshFor, default);
+        await RequestWaiting();
 
         (await Store.Complete(claim, Urls(1), default)).Should().BeTrue();
-        (await Store.ClaimNext(Lease, default)).Should().BeNull();
+        (await Claimed()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RequestWaitingHostsLeavesAHostWhoseWalkGaveUpAloneInsteadOfRetryingItEveryRun()
+    {
+        await SiteJob();
+        await Store.Enqueue(Host, default);
+        await PostgresTestData.Scalar<int>(
+            postgres.DataSource, """UPDATE "SitemapRequests" SET "Attempts" = @attempts RETURNING 1""", new { attempts = SitemapBatchHandler.MaxAttempts });
+
+        await RequestWaiting();
+
+        var attempts = await PostgresTestData.Scalar<int>(postgres.DataSource, """SELECT "Attempts" FROM "SitemapRequests" WHERE "Host" = 'a.example'""");
+        attempts.Should().Be(SitemapBatchHandler.MaxAttempts);
+    }
+
+    [Fact]
+    public async Task RequestWaitingHostsIgnoresSpiderJobsPausedJobsAndHostsThatAreSeededAlready()
+    {
+        await PostgresTestData.InsertModeJob(postgres.DataSource, "spider", """["b.example"]""");
+        await PostgresTestData.InsertModeJob(
+            postgres.DataSource, "site", """["c.example"]""", new CrawlSettings { SeedFromSitemap = true }, "Paused");
+        var seeded = await SiteJob("""["d.example"]""");
+        await PostgresTestData.Scalar<int>(
+            postgres.DataSource, """INSERT INTO "JobSeedHosts" ("JobId", "Host", "SeededAt") VALUES (@seeded, 'd.example', @now) RETURNING 1""", new { seeded, now = TestData.Now });
+
+        await RequestWaiting();
+
+        (await Claimed()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheReconcilerRequestsAHostThatNobodyRequestedAndSeedsTheJobOnceTheWalkIsDone()
+    {
+        var jobId = await SiteJob();
+        var events = new FakeEventPublisher();
+        var seeder = new SiteSeeder(Store, Seeds, events);
+
+        (await seeder.Reconcile(default)).Should().Be(0);
+        await Store.Complete((await Store.ClaimNext(Lease, default))!, Urls(2), default);
+        (await seeder.Reconcile(default)).Should().Be(1);
+
+        (await Discovered(jobId)).Should().Be(2);
+        events.Published.Should().ContainSingle(e => e.JobId == jobId && e.EventType == CrawlEventTypes.SitemapSeeded);
+    }
+
+    [Fact]
+    public async Task ASeededJobIsNotSeededOrRequestedAgainByTheNextRuns()
+    {
+        await Walked(2);
+        await SiteJob();
+        var seeder = new SiteSeeder(Store, Seeds, new FakeEventPublisher());
+
+        await seeder.Reconcile(default);
+        _time.Advance(TimeSpan.FromDays(2));
+
+        (await seeder.Reconcile(default)).Should().Be(0);
+        (await Claimed()).Should().BeEmpty();
     }
 }

@@ -79,7 +79,7 @@ public sealed class AddCrawlModesMigrationTests(PostgresFixture postgres) : IAsy
     }
 
     [Fact]
-    public async Task UpWidensTheModeAndLeavesTheSitemapSeedingEmpty()
+    public async Task UpWidensTheModeAndKeepsTheSitemapSeedingInOneRowPerHost()
     {
         _scratch.MigrateUp(After);
 
@@ -88,12 +88,22 @@ public sealed class AddCrawlModesMigrationTests(PostgresFixture postgres) : IAsy
         var length = await PostgresTestData.Scalar<int>(Db,
             """SELECT character_maximum_length FROM information_schema.columns WHERE table_name = 'CrawlJobs' AND column_name = 'Mode'""");
         length.Should().Be(64);
-        var row = await PostgresTestData.Row(Db,
-            """SELECT "SitemapSeededAt", "SitemapUrlCount", "SitemapSeedLeaseUntil", "SitemapSeedCursor" FROM "CrawlJobs" WHERE "Id" = @id""", new { id });
-        ((object?)row.SitemapSeededAt).Should().BeNull();
-        ((object?)row.SitemapUrlCount).Should().BeNull();
-        ((object?)row.SitemapSeedLeaseUntil).Should().BeNull();
-        ((long)row.SitemapSeedCursor).Should().Be(0);
+        (await HasColumn("CrawlJobs", "SitemapSeededAt")).Should().BeFalse();
+        (await HasColumn("CrawlJobs", "SitemapSeedCursor")).Should().BeFalse();
+        var hosts = await PostgresTestData.Scalar<int>(Db, """SELECT count(*)::int FROM "JobSeedHosts" WHERE "JobId" = @id""", new { id });
+        hosts.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TheSeedHostsOfAJobAreDeletedWithTheJob()
+    {
+        _scratch.MigrateUp(After);
+        var id = await PostgresTestData.InsertJob(Db);
+        await PostgresTestData.Scalar<int>(Db, """INSERT INTO "JobSeedHosts" ("JobId", "Host") VALUES (@id, 'a.example') RETURNING 1""", new { id });
+
+        await PostgresTestData.Scalar<int>(Db, """DELETE FROM "CrawlJobs" WHERE "Id" = @id RETURNING 1""", new { id });
+
+        (await PostgresTestData.Scalar<int>(Db, """SELECT count(*)::int FROM "JobSeedHosts" """)).Should().Be(0);
     }
 
     [Fact]

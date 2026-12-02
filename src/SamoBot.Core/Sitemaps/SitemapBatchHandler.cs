@@ -4,7 +4,7 @@ using SamoBot.Core.Ports;
 
 namespace SamoBot.Core.Sitemaps;
 
-public sealed class SitemapBatchHandler(ISitemapStore store, SitemapRefresher refresher, SiteSeeder siteSeeder, SitemapEnqueueSchedule schedule) : IWorkHandler
+public sealed class SitemapBatchHandler(ISitemapStore store, SitemapRefresher refresher, SitemapEnqueueSchedule schedule) : IWorkHandler
 {
     public const int MaxAttempts = 5;
 
@@ -20,14 +20,21 @@ public sealed class SitemapBatchHandler(ISitemapStore store, SitemapRefresher re
         }
 
         var claim = await store.ClaimNext(Lease, ct);
-        var handled = claim is null ? 0 : await Refresh(claim, ct);
-        await siteSeeder.SeedReady(ct);
-        return handled;
+        return claim is null ? 0 : await Refresh(claim, ct);
     }
 
     private async Task<int> Refresh(SitemapClaim claim, CancellationToken ct)
     {
-        await refresher.Refresh(claim, ct);
+        try
+        {
+            await refresher.Refresh(claim, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await store.Release(claim, CancellationToken.None);
+            throw;
+        }
+
         return 1;
     }
 }

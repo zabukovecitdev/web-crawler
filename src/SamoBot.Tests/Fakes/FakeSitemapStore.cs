@@ -10,6 +10,7 @@ public sealed class FakeSitemapStore : ISitemapStore
     public int EnqueueFinishedCalls { get; private set; }
     public int Reservations { get; private set; }
     public TimeSpan Wait { get; set; } = TimeSpan.Zero;
+    public bool Failing { get; set; }
     public List<(string Host, IReadOnlyList<SitemapFileContent> Files)> Completed { get; } = [];
 
     public Task EnqueueFinishedHosts(TimeSpan refreshAfter, CancellationToken ct)
@@ -18,13 +19,19 @@ public sealed class FakeSitemapStore : ISitemapStore
         return Task.CompletedTask;
     }
 
-    public bool Fresh { get; set; }
-    public List<string> Requested { get; } = [];
+    public List<TimeSpan> Requested { get; } = [];
+    public List<SitemapClaim> Released { get; } = [];
 
-    public Task<bool> RequestRefresh(string host, TimeSpan maxAge, CancellationToken ct)
+    public Task RequestWaitingHosts(TimeSpan maxAge, CancellationToken ct)
     {
-        Requested.Add(host);
-        return Task.FromResult(Fresh);
+        Requested.Add(maxAge);
+        return Task.CompletedTask;
+    }
+
+    public Task Release(SitemapClaim claim, CancellationToken ct)
+    {
+        Released.Add(claim);
+        return Task.CompletedTask;
     }
 
     public Task Enqueue(string host, CancellationToken ct) => Task.CompletedTask;
@@ -40,6 +47,11 @@ public sealed class FakeSitemapStore : ISitemapStore
 
     public Task<bool> Complete(SitemapClaim claim, SitemapWalkResult result, CancellationToken ct)
     {
+        if (Failing)
+        {
+            throw new InvalidOperationException("The store failed.");
+        }
+
         Completed.Add((claim.Host, result.Files));
         Results.Add(result);
         return Task.FromResult(true);

@@ -48,5 +48,6 @@ public static class CoreServiceCollectionExtensions
         .AddScoped<SitemapRefresher>()
         .AddScoped<SiteSeeder>()
         .AddScoped<SitemapOverviewService>()
-        .AddScoped<SitemapBatchHandler>();
+        .AddScoped<SitemapBatchHandler>()
+        .AddScoped<SiteSeedBatchHandler>();
 }

@@ -9,51 +9,52 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
 {
     private const int ChunkSize = 5000;
 
-    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(5);
-
-    private const string ReadyJobsSql = $"""
-        SELECT j."Id" FROM "{TableNames.CrawlJobs}" j
-        WHERE j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap} AND j."SitemapSeededAt" IS NULL
-          AND (j."SitemapSeedLeaseUntil" IS NULL OR j."SitemapSeedLeaseUntil" < @Now)
+    private const string ReadyHostsSql = $"""
+        SELECT j."Id" AS "JobId", h.host AS "Host"
+        FROM "{TableNames.CrawlJobs}" j, jsonb_array_elements_text(j."AllowedHosts"::jsonb) WITH ORDINALITY AS h(host, ord)
+        WHERE j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap}
           AND NOT EXISTS (
-              SELECT 1 FROM jsonb_array_elements_text(j."AllowedHosts"::jsonb) AS h(host)
+              SELECT 1 FROM "{TableNames.JobSeedHosts}" s
+              WHERE s."JobId" = j."Id" AND s."Host" = h.host AND s."SeededAt" IS NOT NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM jsonb_array_elements_text(j."AllowedHosts"::jsonb) AS a(host)
               WHERE NOT EXISTS (
                   SELECT 1 FROM "{TableNames.SitemapRequests}" r
-                  WHERE r."Host" = h.host
+                  WHERE r."Host" = a.host
                     AND (r."CompletedAt" IS NOT NULL
                          OR (r."Attempts" >= @MaxAttempts AND (r."LeaseUntil" IS NULL OR r."LeaseUntil" < @Now)))))
-        ORDER BY j."Id"
+        ORDER BY j."Id", h.ord
         """;
 
-    private const string ClaimSql = $"""
-        UPDATE "{TableNames.CrawlJobs}" j
-        SET "SitemapSeedLeaseUntil" = @LeaseUntil, "SitemapUrlCount" = COALESCE(j."SitemapUrlCount", 0)
-        WHERE j."Id" = @JobId AND j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap} AND j."SitemapSeededAt" IS NULL
-          AND (j."SitemapSeedLeaseUntil" IS NULL OR j."SitemapSeedLeaseUntil" < @Now)
-        RETURNING "SitemapSeedCursor"
+    private const string StartHostSql = $"""
+        INSERT INTO "{TableNames.JobSeedHosts}" ("JobId", "Host") VALUES (@JobId, @Host) ON CONFLICT ("JobId", "Host") DO NOTHING
+        """;
+
+    private const string CursorSql = $"""
+        SELECT "Cursor" FROM "{TableNames.JobSeedHosts}" WHERE "JobId" = @JobId AND "Host" = @Host AND "SeededAt" IS NULL
         """;
 
     private const string RowsSql = $"""
-        SELECT s."Id", s."Host", s."Loc", s."NormalizedLoc" FROM "{TableNames.SitemapUrls}" s
-        WHERE s."Host" IN (SELECT jsonb_array_elements_text("AllowedHosts"::jsonb) FROM "{TableNames.CrawlJobs}" WHERE "Id" = @JobId)
-          AND s."Id" > @After
+        SELECT s."Id", s."Loc", s."NormalizedLoc" FROM "{TableNames.SitemapUrls}" s
+        WHERE s."Host" = @Host AND s."Id" > @After
         ORDER BY s."Id" LIMIT @Size
         """;
 
-    private const string ProgressSql = $"""
-        WITH state AS (
-            SELECT j."Id", @LastChunk OR (SELECT count(*) FROM "{TableNames.DiscoveredUrls}" u WHERE u."CrawlJobId" = j."Id")
-                >= COALESCE({JobSettingsSql.MaxUrls}, 2147483647) AS done
-            FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @JobId
-        )
-        UPDATE "{TableNames.CrawlJobs}" j
-        SET "SitemapUrlCount" = j."SitemapUrlCount" + @Inserted,
-            "SitemapSeedCursor" = @Cursor,
-            "SitemapSeedLeaseUntil" = CASE WHEN s.done THEN NULL ELSE @LeaseUntil END,
-            "SitemapSeededAt" = CASE WHEN s.done THEN @Now END
-        FROM state s
-        WHERE j."Id" = s."Id" AND j."Status" = 'Running' AND j."SitemapSeedLeaseUntil" = @Held AND j."SitemapSeededAt" IS NULL
-        RETURNING j."SitemapUrlCount" AS "Urls", s.done AS "Done"
+    private const string MoveSql = $"""
+        UPDATE "{TableNames.JobSeedHosts}" s
+        SET "Cursor" = @Cursor, "Inserted" = s."Inserted" + @Inserted,
+            "SeededAt" = CASE WHEN @LastChunk
+                OR (SELECT count(*) FROM "{TableNames.DiscoveredUrls}" u WHERE u."CrawlJobId" = j."Id") >= COALESCE({JobSettingsSql.MaxUrls}, 2147483647)
+                THEN @Now END
+        FROM "{TableNames.CrawlJobs}" j
+        WHERE s."JobId" = @JobId AND s."Host" = @Host AND s."Cursor" = @Held AND s."SeededAt" IS NULL
+          AND j."Id" = s."JobId" AND j."Status" = 'Running'
+        RETURNING s."SeededAt" IS NOT NULL
+        """;
+
+    private const string JobUrlsSql = $"""
+        SELECT CASE WHEN {SeedSql.AllowedHostsSeeded} THEN COALESCE({SeedSql.UrlCount}, 0) END
+        FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @JobId
         """;
 
     static PostgresSiteSeedStore() => DapperTypeHandlers.Register();
@@ -62,77 +63,97 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         var parameters = new { MaxAttempts = maxAttempts, Now = timeProvider.GetUtcNow() };
-        var jobIds = await connection.QueryAsync<int>(new CommandDefinition(ReadyJobsSql, parameters, cancellationToken: ct));
+        var ready = await connection.QueryAsync<ReadyHost>(new CommandDefinition(ReadyHostsSql, parameters, cancellationToken: ct));
         var seeded = new List<SiteSeeded>();
-        foreach (var jobId in jobIds)
+        foreach (var host in ready)
         {
-            var urls = await SeedJob(connection, jobId, ct);
+            var urls = await SeedHost(connection, host, ct);
             if (urls is not null)
             {
-                seeded.Add(new SiteSeeded(jobId, urls.Value));
+                seeded.Add(new SiteSeeded(host.JobId, urls.Value));
             }
         }
 
         return seeded;
     }
 
-    private async Task<int?> SeedJob(NpgsqlConnection connection, int jobId, CancellationToken ct)
+    private static async Task<long?> StartHost(NpgsqlConnection connection, ReadyHost host, CancellationToken ct)
     {
-        var now = timeProvider.GetUtcNow();
-        var held = now + Lease;
-        var claim = new CommandDefinition(ClaimSql, new { JobId = jobId, Now = now, LeaseUntil = held }, cancellationToken: ct);
-        var cursor = await connection.ExecuteScalarAsync<long?>(claim);
-        return cursor is null ? null : await InsertChunks(connection, new Seeding(jobId, cursor.Value, held), ct);
+        var parameters = new { host.JobId, host.Host };
+        await connection.ExecuteAsync(new CommandDefinition(StartHostSql, parameters, cancellationToken: ct));
+        return await connection.ExecuteScalarAsync<long?>(new CommandDefinition(CursorSql, parameters, cancellationToken: ct));
     }
 
-    private async Task<int?> InsertChunks(NpgsqlConnection connection, Seeding seeding, CancellationToken ct)
+    private async Task<int?> SeedHost(NpgsqlConnection connection, ReadyHost host, CancellationToken ct)
     {
-        while (true)
+        var cursor = await StartHost(connection, host, ct);
+        while (cursor is not null)
         {
-            var rows = await ReadRows(connection, seeding, ct);
-            var renewed = timeProvider.GetUtcNow() + Lease;
-            var progress = await Apply(connection, seeding, new Chunk(rows, renewed), ct);
-            if (progress is null || progress.Done)
+            var rows = await ReadRows(connection, host.Host, cursor.Value, ct);
+            var chunk = new Chunk(host, cursor.Value, rows);
+            var progress = await Apply(connection, chunk, ct);
+            if (progress is null || progress.HostDone)
             {
-                return progress?.Urls;
+                return progress?.JobUrls;
             }
 
-            seeding = seeding with { Cursor = rows[^1].Id, Held = renewed };
+            cursor = rows[^1].Id;
         }
+
+        return null;
     }
 
-    private static async Task<IReadOnlyList<ChunkRow>> ReadRows(NpgsqlConnection connection, Seeding seeding, CancellationToken ct)
+    private static async Task<IReadOnlyList<UrlRow>> ReadRows(NpgsqlConnection connection, string host, long after, CancellationToken ct)
     {
-        var parameters = new { seeding.JobId, After = seeding.Cursor, Size = ChunkSize };
-        var rows = await connection.QueryAsync<ChunkRow>(new CommandDefinition(RowsSql, parameters, cancellationToken: ct));
+        var rows = await connection.QueryAsync<UrlRow>(new CommandDefinition(RowsSql, new { Host = host, After = after, Size = ChunkSize }, cancellationToken: ct));
         return rows.ToList();
     }
 
-    private async Task<Progress?> Apply(NpgsqlConnection connection, Seeding seeding, Chunk chunk, CancellationToken ct)
+    private async Task<Progress?> Apply(NpgsqlConnection connection, Chunk chunk, CancellationToken ct)
     {
+        var now = timeProvider.GetUtcNow();
         await using var transaction = await connection.BeginTransactionAsync(ct);
-        var urls = chunk.Rows.Select(row => new NewUrl(seeding.JobId, row.Loc, row.NormalizedLoc, row.Host, 0)).ToList();
-        var inserted = await NewUrlInserter.Insert(connection, transaction, seeding.JobId, urls, timeProvider.GetUtcNow(), ct);
-        var parameters = new
+        await JobLock.Take(connection, transaction, chunk.Host.JobId, ct);
+        var urls = chunk.Rows.Select(row => new NewUrl(chunk.Host.JobId, row.Loc, row.NormalizedLoc, chunk.Host.Host, 0)).ToList();
+        var inserted = await NewUrlInserter.Insert(connection, transaction, chunk.Host.JobId, urls, now, ct);
+        var hostDone = await Move(connection, transaction, chunk, new Moved(inserted, now), ct);
+        if (hostDone is null)
         {
-            seeding.JobId,
-            seeding.Held,
-            LeaseUntil = chunk.Renewed,
-            Now = timeProvider.GetUtcNow(),
-            Inserted = inserted,
-            Cursor = chunk.Rows.Count == 0 ? seeding.Cursor : chunk.Rows[^1].Id,
-            LastChunk = chunk.Rows.Count < ChunkSize
-        };
-        var progress = await connection.QuerySingleOrDefaultAsync<Progress>(new CommandDefinition(ProgressSql, parameters, transaction, cancellationToken: ct));
-        await (progress is null ? transaction.RollbackAsync(ct) : transaction.CommitAsync(ct));
-        return progress;
+            await transaction.RollbackAsync(ct);
+            return null;
+        }
+
+        var jobUrls = hostDone.Value ? await JobUrls(connection, transaction, chunk.Host.JobId, ct) : null;
+        await transaction.CommitAsync(ct);
+        return new Progress(hostDone.Value, jobUrls);
     }
 
-    private sealed record Seeding(int JobId, long Cursor, DateTimeOffset Held);
+    private static Task<int?> JobUrls(NpgsqlConnection connection, NpgsqlTransaction transaction, int jobId, CancellationToken ct) =>
+        connection.ExecuteScalarAsync<int?>(new CommandDefinition(JobUrlsSql, new { JobId = jobId }, transaction, cancellationToken: ct));
 
-    private sealed record Chunk(IReadOnlyList<ChunkRow> Rows, DateTimeOffset Renewed);
+    private static Task<bool?> Move(NpgsqlConnection connection, NpgsqlTransaction transaction, Chunk chunk, Moved moved, CancellationToken ct)
+    {
+        var parameters = new
+        {
+            chunk.Host.JobId,
+            chunk.Host.Host,
+            Held = chunk.Cursor,
+            Cursor = chunk.Rows.Count == 0 ? chunk.Cursor : chunk.Rows[^1].Id,
+            moved.Inserted,
+            LastChunk = chunk.Rows.Count < ChunkSize,
+            moved.Now
+        };
 
-    private sealed record ChunkRow(long Id, string Host, string Loc, string NormalizedLoc);
+        return connection.ExecuteScalarAsync<bool?>(new CommandDefinition(MoveSql, parameters, transaction, cancellationToken: ct));
+    }
 
-    private sealed record Progress(int Urls, bool Done);
+    private sealed record ReadyHost(int JobId, string Host);
+
+    private sealed record UrlRow(long Id, string Loc, string NormalizedLoc);
+
+    private sealed record Chunk(ReadyHost Host, long Cursor, IReadOnlyList<UrlRow> Rows);
+
+    private sealed record Moved(int Inserted, DateTimeOffset Now);
+
+    private sealed record Progress(bool HostDone, int? JobUrls);
 }

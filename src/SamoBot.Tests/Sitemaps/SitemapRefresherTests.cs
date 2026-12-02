@@ -16,7 +16,6 @@ public class SitemapRefresherTests
     private readonly FakeTimeProvider _time = new(TestData.Now);
     private readonly FakeSitemapSource _source = new();
     private readonly FakeSitemapStore _store = new();
-    private readonly FakeSiteSeedStore _seeds = new();
 
     private SitemapRefresher Build(string robots = "User-agent: *\nDisallow:\n")
     {
@@ -191,7 +190,7 @@ public class SitemapRefresherTests
     {
         _store.Claims.Enqueue(Host);
         _source.Serve("https://a.example/sitemap.xml", SitemapXml.UrlSet("https://a.example/1"));
-        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
+        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
 
         var first = await handler.HandleBatch(default);
         var second = await handler.HandleBatch(default);
@@ -202,21 +201,37 @@ public class SitemapRefresherTests
     }
 
     [Fact]
-    public async Task BatchHandlerSeedsTheReadyJobsOnEveryRunWhetherOrNotAHostWasClaimed()
+    public async Task BatchHandlerReleasesTheLeaseOfAWalkThatIsCancelledByTheShutdown()
     {
         _store.Claims.Enqueue(Host);
-        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
+        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
+        using var shutdown = new CancellationTokenSource();
+        await shutdown.CancelAsync();
 
-        await handler.HandleBatch(default);
-        await handler.HandleBatch(default);
+        var run = () => handler.HandleBatch(shutdown.Token);
 
-        _seeds.Calls.Should().Be(2);
+        await run.Should().ThrowAsync<OperationCanceledException>();
+        _store.Released.Should().ContainSingle().Which.Host.Should().Be(Host);
+        _store.Completed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task BatchHandlerKeepsTheLeaseOfAWalkThatFailsForAnotherReason()
+    {
+        _store.Claims.Enqueue(Host);
+        _store.Failing = true;
+        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
+
+        var run = () => handler.HandleBatch(default);
+
+        await run.Should().ThrowAsync<InvalidOperationException>();
+        _store.Released.Should().BeEmpty();
     }
 
     [Fact]
     public async Task BatchHandlerQueuesFinishedHostsOnlyOncePerInterval()
     {
-        var handler = new SitemapBatchHandler(_store, Build(), new SiteSeeder(_store, _seeds, new FakeEventPublisher()), new SitemapEnqueueSchedule(_time));
+        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
 
         await handler.HandleBatch(default);
         _time.Advance(TimeSpan.FromMinutes(4));

@@ -47,7 +47,7 @@ internal static class NewUrlInserter
         SELECT count(*)::int FROM inserted
         """;
 
-    public static Task<int> Insert(
+    public static async Task<int> Insert(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         int crawlJobId,
@@ -57,10 +57,11 @@ internal static class NewUrlInserter
     {
         if (urls.Count == 0)
         {
-            return Task.FromResult(0);
+            return 0;
         }
 
+        await JobLock.Take(connection, transaction, crawlJobId, ct);
         var parameters = new { JobId = crawlJobId, Links = JsonSerializer.Serialize(urls, JsonDefaults.Options), Now = now };
-        return connection.ExecuteScalarAsync<int>(new CommandDefinition(InsertSql, parameters, transaction, cancellationToken: ct));
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(InsertSql, parameters, transaction, cancellationToken: ct));
     }
 }

@@ -2,7 +2,6 @@ using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
-using SamoBot.Core.Sitemaps;
 using SamoBot.Tests.Fakes;
 
 namespace SamoBot.Tests.Jobs;
@@ -12,15 +11,11 @@ public class CrawlJobServiceTests
     private readonly FakeCrawlJobRepository _jobs = new();
     private readonly FakeUrlFrontier _frontier = new();
     private readonly FakeEventPublisher _events = new();
-    private readonly FakeSitemapStore _sitemaps = new();
-    private readonly FakeSiteSeedStore _seeds = new();
-    private readonly SiteSeeder _seeding;
     private readonly CrawlJobService _service;
 
     public CrawlJobServiceTests()
     {
-        _seeding = new SiteSeeder(_sitemaps, _seeds, _events);
-        _service = new CrawlJobService(_jobs, _frontier, _events, _seeding, new FakeTimeProvider(TestData.Now), new CrawlLimits { MaxUrlsPerJob = 1000 });
+        _service = new CrawlJobService(_jobs, _frontier, _events, new FakeTimeProvider(TestData.Now), new CrawlLimits { MaxUrlsPerJob = 1000 });
     }
 
     private static NewCrawlJob Request(params string[] seeds) => NewCrawlJob.Custom(null, seeds, 2, 100, false);
@@ -120,38 +115,6 @@ public class CrawlJobServiceTests
             .Equal(new NewUrl(5, "https://a.example/start", "https://a.example/start", "a.example", 0, IsSeed: true));
         _jobs.Saved.Should().Equal(job);
         _events.Published.Should().ContainSingle(e => e.EventType == CrawlEventTypes.JobStarted);
-    }
-
-    [Fact]
-    public async Task StartOfASiteJobRequestsASitemapWalkForItsHost()
-    {
-        _jobs.Add(new CrawlJob { Id = 5, Settings = new CrawlSettings { SeedFromSitemap = true }, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
-
-        await _service.Start(5, default);
-
-        _sitemaps.Requested.Should().Equal("a.example");
-    }
-
-    [Fact]
-    public async Task StartOfASiteJobWithFreshSitemapsStillSeedsNothingInTheRequest()
-    {
-        _sitemaps.Fresh = true;
-        _jobs.Add(new CrawlJob { Id = 5, Settings = new CrawlSettings { SeedFromSitemap = true }, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
-
-        await _service.Start(5, default);
-
-        _seeds.Calls.Should().Be(0);
-        _events.Published.Should().NotContain(e => e.EventType == CrawlEventTypes.SitemapSeeded);
-    }
-
-    [Fact]
-    public async Task StartOfASpiderJobRequestsNoSitemapWalk()
-    {
-        AddJob();
-
-        await _service.Start(5, default);
-
-        _sitemaps.Requested.Should().BeEmpty();
     }
 
     [Fact]

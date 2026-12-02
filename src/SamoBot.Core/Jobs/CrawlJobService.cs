@@ -1,7 +1,6 @@
 using FluentResults;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
-using SamoBot.Core.Sitemaps;
 
 namespace SamoBot.Core.Jobs;
 
@@ -9,7 +8,6 @@ public sealed class CrawlJobService(
     ICrawlJobRepository jobs,
     IUrlFrontier frontier,
     ICrawlEventPublisher events,
-    SiteSeeder siteSeeder,
     TimeProvider timeProvider,
     CrawlLimits limits)
 {
@@ -89,7 +87,6 @@ public sealed class CrawlJobService(
             return started;
         }
 
-        await siteSeeder.Begin(job, ct);
         await frontier.AddSeeds(job.Id, job.ToSeedUrls(), ct);
         await jobs.Save(job, ct);
         await events.Publish(id, CrawlEventTypes.JobStarted, new { }, ct);
