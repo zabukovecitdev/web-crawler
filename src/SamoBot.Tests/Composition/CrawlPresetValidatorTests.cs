@@ -9,8 +9,7 @@ public class CrawlPresetValidatorTests
 {
     private static ValidateOptionsResult Validate(string name, CrawlPreset preset, CrawlLimits? limits = null)
     {
-        var options = new CrawlPresetOptions();
-        options.Modes[name] = preset;
+        var options = new CrawlPresetOptions { Modes = new Dictionary<string, CrawlPreset> { [name] = preset } };
         return new CrawlPresetValidator(Options.Create(limits ?? new CrawlLimits())).Validate(null, options);
     }
 
@@ -19,6 +18,10 @@ public class CrawlPresetValidatorTests
     [Fact]
     public void TheBuiltInPresetsAreValid() =>
         new CrawlPresetValidator(Options.Create(new CrawlLimits())).Validate(null, new CrawlPresetOptions()).Succeeded.Should().BeTrue();
+
+    [Fact]
+    public void TheBuiltInPresetsStayValidWhenTheServerCeilingIsLowerThanTheirUrlLimit() =>
+        new CrawlPresetValidator(Options.Create(new CrawlLimits { MaxUrlsPerJob = 100 })).Validate(null, new CrawlPresetOptions()).Succeeded.Should().BeTrue();
 
     [Fact]
     public void AValidPresetWithEveryOverridableNameIsAccepted()
@@ -55,28 +58,34 @@ public class CrawlPresetValidatorTests
         Validate(new string('a', CrawlPresetValidator.MaxNameLength + 1), new CrawlPreset()).Failed.Should().BeTrue();
 
     [Theory]
-    [InlineData(-1, null, 5, "MaxDepth")]
-    [InlineData(11, null, 5, "MaxDepth")]
-    [InlineData(null, 0, 5, "MaxUrls")]
-    [InlineData(null, 50_001, 5, "MaxUrls")]
-    [InlineData(null, null, -1, "MaxRedirects")]
-    [InlineData(null, null, 21, "MaxRedirects")]
-    public void ASettingOutsideItsRangeIsRejectedAndNamed(int? maxDepth, int? maxUrls, int maxRedirects, string field)
+    [InlineData(-1, null, 5, "MaxDepth must be between")]
+    [InlineData(11, null, 5, "MaxDepth must be between")]
+    [InlineData(null, 0, 5, "MaxUrls must be at least 1")]
+    [InlineData(null, null, -1, "MaxRedirects must be between")]
+    [InlineData(null, null, 21, "MaxRedirects must be between")]
+    public void ASettingOutsideItsRangeIsRejectedAndNamed(int? maxDepth, int? maxUrls, int maxRedirects, string message)
     {
         var result = Validate("docs", With(new CrawlSettings { MaxDepth = maxDepth, MaxUrls = maxUrls, MaxRedirects = maxRedirects }));
 
         result.Failed.Should().BeTrue();
-        result.FailureMessage.Should().Contain($"{field} must be between");
+        result.FailureMessage.Should().Contain(message);
     }
 
     [Fact]
     public void TheRangesComeFromTheLimits()
     {
-        var limits = new CrawlLimits { MaxDepth = 2, MaxUrlsPerJob = 100 };
+        var limits = new CrawlLimits { MaxDepth = 2 };
 
         Validate("docs", With(new CrawlSettings { MaxDepth = 3 }), limits).Failed.Should().BeTrue();
-        Validate("docs", With(new CrawlSettings { MaxUrls = 101 }), limits).Failed.Should().BeTrue();
-        Validate("docs", With(new CrawlSettings { MaxDepth = 2, MaxUrls = 100 }), limits).Succeeded.Should().BeTrue();
+        Validate("docs", With(new CrawlSettings { MaxDepth = 2 }), limits).Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AUrlLimitAboveTheCeilingIsAcceptedBecauseTheCeilingCapsIt()
+    {
+        var limits = new CrawlLimits { MaxUrlsPerJob = 100 };
+
+        Validate("docs", With(new CrawlSettings { MaxUrls = 500 }), limits).Succeeded.Should().BeTrue();
     }
 
     [Fact]

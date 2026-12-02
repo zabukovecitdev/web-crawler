@@ -44,7 +44,7 @@ public sealed partial class CrawlPresetValidator(IOptions<CrawlLimits> limits) :
         return new[]
         {
             OutOfRange("MaxDepth", settings.MaxDepth, 0, limit.MaxDepth),
-            OutOfRange("MaxUrls", settings.MaxUrls, 1, limit.MaxUrlsPerJob),
+            settings.MaxUrls < 1 ? $"MaxUrls must be at least 1; {nameof(CrawlLimits.MaxUrlsPerJob)} caps it." : null,
             OutOfRange("MaxRedirects", settings.MaxRedirects, 0, MaxRedirectsCeiling)
         }.OfType<string>();
     }
