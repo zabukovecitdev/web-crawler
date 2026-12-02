@@ -8,9 +8,21 @@ public class CrawlStatusServiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static CrawlJob Job(CrawlMode mode, CrawlJobStatus status)
+    private static readonly CrawlSettings Page = new(0, 6, false, false, RedirectScope.AnyHost);
+    private static readonly CrawlSettings Site = new(null, 50_000, false, true, RedirectScope.WwwVariant);
+    private static readonly CrawlSettings Spider = new(3, 500, true, false, RedirectScope.SameHost);
+
+    private static CrawlJob Job(CrawlSettings settings, CrawlJobStatus status)
     {
-        var job = new CrawlJob { Id = 1, Mode = mode };
+        var job = new CrawlJob
+        {
+            Id = 1,
+            MaxDepth = settings.MaxDepth,
+            MaxUrls = settings.MaxUrls,
+            FollowExternalLinks = settings.FollowExternalLinks,
+            SeedFromSitemap = settings.SeedFromSitemap,
+            RedirectScope = settings.RedirectScope
+        };
         switch (status)
         {
             case CrawlJobStatus.Running:
@@ -34,8 +46,8 @@ public class CrawlStatusServiceTests
     private static JobLinkFacts Link(LinkState state, string? reason = null, int? statusCode = 200) =>
         new() { Id = 9, Url = "https://a.example/", State = state, FailReason = reason, StatusCode = statusCode };
 
-    private static CrawlStatus Describe(CrawlMode mode, CrawlJobStatus status, JobLinkFacts? link = null, SitemapSeeding? sitemap = null) =>
-        CrawlStatusService.Describe(Job(mode, status), link, sitemap);
+    private static CrawlStatus Describe(CrawlSettings settings, CrawlJobStatus status, JobLinkFacts? link = null, SitemapSeeding? sitemap = null) =>
+        CrawlStatusService.Describe(Job(settings, status), link, sitemap);
 
     [Theory]
     [InlineData(CrawlJobStatus.Pending, "queued", false)]
@@ -43,44 +55,44 @@ public class CrawlStatusServiceTests
     [InlineData(CrawlJobStatus.Paused, "running", false)]
     [InlineData(CrawlJobStatus.Completed, "completed", true)]
     [InlineData(CrawlJobStatus.Cancelled, "cancelled", true)]
-    public void ASpiderJobMapsItsStatusToAWordAndDone(CrawlJobStatus status, string word, bool done)
+    public void AJobMapsItsStatusToAWordAndDone(CrawlJobStatus status, string word, bool done)
     {
-        var result = Describe(CrawlMode.Spider, status);
+        var result = Describe(Spider, status);
 
         (result.Word, result.Done, result.Error).Should().Be((word, done, (string?)null));
     }
 
     [Fact]
-    public void ASiteJobIsDiscoveringWhileItsSitemapsAreNotSeeded()
+    public void AJobThatSeedsFromTheSitemapIsDiscoveringWhileItsSitemapsAreNotSeeded()
     {
-        var result = Describe(CrawlMode.Site, CrawlJobStatus.Running, sitemap: new SitemapSeeding(false, 0));
+        var result = Describe(Site, CrawlJobStatus.Running, sitemap: new SitemapSeeding(false, 0));
 
         (result.Word, result.Done).Should().Be(("discovering", false));
     }
 
     [Fact]
-    public void ASiteJobIsRunningOnceItsSitemapsAreSeeded()
+    public void AJobThatSeedsFromTheSitemapIsRunningOnceItsSitemapsAreSeeded()
     {
-        var result = Describe(CrawlMode.Site, CrawlJobStatus.Running, sitemap: new SitemapSeeding(true, 12));
+        var result = Describe(Site, CrawlJobStatus.Running, sitemap: new SitemapSeeding(true, 12));
 
         result.Word.Should().Be("running");
         result.Sitemap.Should().Be(new SitemapSeeding(true, 12));
     }
 
     [Fact]
-    public void ASiteJobWithoutSeedingStateIsJustRunning() =>
-        Describe(CrawlMode.Site, CrawlJobStatus.Running).Word.Should().Be("running");
+    public void AJobThatSeedsFromTheSitemapWithoutSeedingStateIsJustRunning() =>
+        Describe(Site, CrawlJobStatus.Running).Word.Should().Be("running");
 
     [Fact]
-    public void ASpiderJobIsNeverDiscovering() =>
-        Describe(CrawlMode.Spider, CrawlJobStatus.Running, sitemap: new SitemapSeeding(false, 0)).Word.Should().Be("running");
+    public void AJobThatDoesNotSeedFromTheSitemapIsNeverDiscovering() =>
+        Describe(Spider, CrawlJobStatus.Running, sitemap: new SitemapSeeding(false, 0)).Word.Should().Be("running");
 
     [Theory]
     [InlineData(LinkState.Indexed)]
     [InlineData(LinkState.NotIndexed)]
-    public void ACompletedPageJobWithAStoredPageIsCompleted(LinkState state)
+    public void ACompletedDepthZeroJobWithAStoredPageIsCompleted(LinkState state)
     {
-        var result = Describe(CrawlMode.Page, CrawlJobStatus.Completed, Link(state));
+        var result = Describe(Page, CrawlJobStatus.Completed, Link(state));
 
         (result.Word, result.Done, result.Error).Should().Be(("completed", true, (string?)null));
     }
@@ -88,25 +100,25 @@ public class CrawlStatusServiceTests
     [Theory]
     [InlineData(LinkState.Parsing)]
     [InlineData(LinkState.Indexing)]
-    public void ACompletedPageJobWhoseLinkIsStillBeingParsedOrIndexedIsNotDone(LinkState state)
+    public void ACompletedDepthZeroJobWhoseLinkIsStillBeingParsedOrIndexedIsNotDone(LinkState state)
     {
-        var result = Describe(CrawlMode.Page, CrawlJobStatus.Completed, Link(state));
+        var result = Describe(Page, CrawlJobStatus.Completed, Link(state));
 
         (result.Word, result.Done, result.Error).Should().Be(("running", false, (string?)null));
     }
 
     [Fact]
-    public void ACompletedSiteJobWhoseOnlyLinkRedirectedElsewhereHasAnError()
+    public void ACompletedJobWhoseOnlyLinkRedirectedElsewhereHasAnError()
     {
-        var result = Describe(CrawlMode.Site, CrawlJobStatus.Completed, Link(LinkState.Skipped, "redirect", 301));
+        var result = Describe(Site, CrawlJobStatus.Completed, Link(LinkState.Skipped, "redirect", 301));
 
         (result.Word, result.Done, result.Error).Should().Be(("completed", true, LinkReasons.OffSiteRedirect));
     }
 
     [Fact]
-    public void ACompletedPageJobWithoutALinkHasNoPageToShow()
+    public void ACompletedDepthZeroJobWithoutALinkHasNoPageToShow()
     {
-        var result = Describe(CrawlMode.Page, CrawlJobStatus.Completed);
+        var result = Describe(Page, CrawlJobStatus.Completed);
 
         (result.Word, result.Done, result.Error).Should().Be(("failed", true, "No page was stored"));
     }
@@ -117,24 +129,63 @@ public class CrawlStatusServiceTests
     [InlineData(LinkState.Failed, null, 404, "HTTP 404")]
     [InlineData(LinkState.Failed, "timeout", 0, "Timed out")]
     [InlineData(LinkState.Skipped, "blocked-address", 0, "The address is private or reserved")]
-    public void ACompletedPageJobWhoseLinkStoredNothingFailsWithTheReason(LinkState state, string? reason, int code, string error)
+    public void ACompletedDepthZeroJobWhoseLinkStoredNothingFailsWithTheReason(LinkState state, string? reason, int code, string error)
     {
-        var result = Describe(CrawlMode.Page, CrawlJobStatus.Completed, Link(state, reason, code));
+        var result = Describe(Page, CrawlJobStatus.Completed, Link(state, reason, code));
 
         (result.Word, result.Done, result.Error).Should().Be(("failed", true, error));
     }
 
     [Fact]
-    public void ACancelledPageJobSaysItWasCancelled() =>
-        Describe(CrawlMode.Page, CrawlJobStatus.Cancelled).Error.Should().Be("The crawl was cancelled");
+    public void ACancelledDepthZeroJobSaysItWasCancelled() =>
+        Describe(Page, CrawlJobStatus.Cancelled).Error.Should().Be("The crawl was cancelled");
+
+    private static readonly CrawlSettings DeeperAnyHost = new(2, 100, false, false, RedirectScope.AnyHost);
+    private static readonly CrawlSettings DeeperSameHost = new(2, 100, false, false, RedirectScope.SameHost);
 
     [Fact]
-    public void SeedingOfReportsTheSeedingStateOfASiteJobOnly()
+    public void ACompletedJobDeeperThanZeroWithoutALinkIsJustCompleted()
     {
-        var seeded = new CrawlJob { Mode = CrawlMode.Site, SitemapSeededAt = Now, SitemapUrlCount = 40 };
+        var result = Describe(DeeperSameHost, CrawlJobStatus.Completed);
+
+        (result.Word, result.Done, result.Error).Should().Be(("completed", true, (string?)null));
+    }
+
+    [Fact]
+    public void ACompletedJobDeeperThanZeroWhoseLinkIsBeingIndexedIsDone()
+    {
+        var result = Describe(DeeperSameHost, CrawlJobStatus.Completed, Link(LinkState.Indexing));
+
+        (result.Word, result.Done).Should().Be(("completed", true));
+    }
+
+    [Fact]
+    public void ACancelledJobDeeperThanZeroHasNoMessage() =>
+        Describe(DeeperSameHost, CrawlJobStatus.Cancelled).Error.Should().BeNull();
+
+    [Fact]
+    public void ACompletedJobWhoseOnlyLinkRedirectedDoesNotComplainWhenRedirectsMayLeaveTheHost()
+    {
+        var result = Describe(DeeperAnyHost, CrawlJobStatus.Completed, Link(LinkState.Skipped, "redirect", 301));
+
+        result.Error.Should().BeNull();
+    }
+
+    [Fact]
+    public void ACompletedJobWhoseOnlyLinkRedirectedSaysSoWhenRedirectsMustStayOnTheHost()
+    {
+        var result = Describe(DeeperSameHost, CrawlJobStatus.Completed, Link(LinkState.Skipped, "redirect", 301));
+
+        result.Error.Should().Be(LinkReasons.OffSiteRedirect);
+    }
+
+    [Fact]
+    public void SeedingOfReportsTheSeedingStateOfAJobThatSeedsFromTheSitemapOnly()
+    {
+        var seeded = new CrawlJob { SeedFromSitemap = true, SitemapSeededAt = Now, SitemapUrlCount = 40 };
 
         CrawlStatusService.SeedingOf(seeded).Should().Be(new SitemapSeeding(true, 40));
-        CrawlStatusService.SeedingOf(new CrawlJob { Mode = CrawlMode.Site }).Should().Be(new SitemapSeeding(false, 0));
-        CrawlStatusService.SeedingOf(new CrawlJob { Mode = CrawlMode.Spider }).Should().BeNull();
+        CrawlStatusService.SeedingOf(new CrawlJob { SeedFromSitemap = true }).Should().Be(new SitemapSeeding(false, 0));
+        CrawlStatusService.SeedingOf(new CrawlJob()).Should().BeNull();
     }
 }

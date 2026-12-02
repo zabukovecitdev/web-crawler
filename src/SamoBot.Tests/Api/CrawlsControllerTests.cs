@@ -42,7 +42,17 @@ public class CrawlsControllerTests
         var job = CrawlJob.Create(new NewCrawlJob(null, ["https://a.example/"], null, maxUrls, false, mode), TestData.Now).Value;
         var stored = new CrawlJob
         {
-            Id = 5, Token = job.Token, Mode = mode, SeedUrls = job.SeedUrls, AllowedHosts = job.AllowedHosts, MaxUrls = job.MaxUrls, CreatedAt = TestData.Now
+            Id = 5,
+            Token = job.Token,
+            Mode = mode,
+            SeedUrls = job.SeedUrls,
+            AllowedHosts = job.AllowedHosts,
+            MaxDepth = job.MaxDepth,
+            MaxUrls = job.MaxUrls,
+            FollowExternalLinks = job.FollowExternalLinks,
+            SeedFromSitemap = job.SeedFromSitemap,
+            RedirectScope = job.RedirectScope,
+            CreatedAt = TestData.Now
         };
         if (status == CrawlJobStatus.Running)
         {
@@ -138,6 +148,26 @@ public class CrawlsControllerTests
 
         (body.Status, body.Done, body.Limit, body.Mode, body.JobId).Should().Be(("running", false, 500, "spider", 5));
         _status.Response.Headers.RetryAfter.ToString().Should().Be("2");
+    }
+
+    [Fact]
+    public async Task GetOfAJobWithAUrlCapReportsItAsTheLimitWhateverItsMode()
+    {
+        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Running, maxUrls: 50_000);
+
+        var (body, _) = await Status(job);
+
+        body.Limit.Should().Be(50_000);
+    }
+
+    [Fact]
+    public async Task GetOfAJobThatShowsAPageResultHidesItsRedirectBudgetAsTheLimit()
+    {
+        var job = AddJob(CrawlMode.Page, CrawlJobStatus.Running);
+
+        var (body, _) = await Status(job);
+
+        body.Limit.Should().BeNull();
     }
 
     [Fact]

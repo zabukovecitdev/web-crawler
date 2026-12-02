@@ -5,20 +5,18 @@ namespace SamoBot.Core.Jobs;
 
 public static class JobLinkReaderExtensions
 {
+    private const int ProbeLimit = 2;
+
     public static async Task<JobLinkFacts?> FinalLink(this IJobLinkReader links, CrawlJob job, CancellationToken ct)
     {
-        if (job.Mode == CrawlMode.Spider || job.Status is not (CrawlJobStatus.Completed or CrawlJobStatus.Failed))
+        if (job.Status is not (CrawlJobStatus.Completed or CrawlJobStatus.Failed))
         {
             return null;
         }
 
-        var limit = job.Mode == CrawlMode.Page ? CrawlModeRules.PageMaxUrls : 2;
+        var settings = job.Settings;
+        var limit = settings.ShowsPageResult ? settings.MaxUrls ?? ProbeLimit : ProbeLimit;
         var items = (await links.List(job.Id, new JobLinkQuery(JobLinkFilter.All, null, limit, 0), ct)).Items;
-        if (items.Count == 0 || (job.Mode == CrawlMode.Site && items.Count > 1))
-        {
-            return null;
-        }
-
-        return items[^1];
+        return items.Count == 1 || (items.Count > 1 && settings.ShowsPageResult) ? items[^1] : null;
     }
 }

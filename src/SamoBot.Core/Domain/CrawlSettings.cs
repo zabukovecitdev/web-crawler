@@ -5,4 +5,7 @@ public sealed record CrawlSettings(
     int? MaxUrls,
     bool FollowExternalLinks,
     bool SeedFromSitemap,
-    RedirectScope RedirectScope);
+    RedirectScope RedirectScope)
+{
+    public bool ShowsPageResult => MaxDepth == 0;
+}
