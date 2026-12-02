@@ -6,7 +6,9 @@ the parsed pages, the jobs and the events all live in one database. Crawled page
 makes that search available to AI assistants.
 
 A crawl starts with one choice, a mode. A mode is a named preset of the settings every crawl has (stay on one host or follow links
-out, number of pages, depth, sitemap seeding, redirects), and new modes are added in configuration (`Crawler:Modes`):
+out, number of pages, depth, sitemap seeding, redirects, what the result shows), and new modes are added in configuration
+(`Crawler:Modes`). Every mode may take overrides of its settings in a request, but only where the preset allows: a single page is
+locked, a whole site takes a depth and a page limit, a spider also whether to follow links out.
 
 | Mode | For | What it does |
 |---|---|---|

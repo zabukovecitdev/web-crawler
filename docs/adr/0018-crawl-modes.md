@@ -9,86 +9,162 @@ a whole site indexed, must know them all. Three intents cover what people ask fo
 
 ## Decision
 
-**Every crawl is defined by the same generic settings, and a mode is a named preset of them.** The engine (the frontier, the
-parser, the seeder, the completion check and the status) reads the settings of the job and never its mode name. The mode is stored
-on the job (`CrawlJobs.Mode`) only to show it and to return it from the API. A new mode is a new entry in configuration, with no
-code change.
+**Every crawl is defined by the same generic settings, and a mode is a named, partly locked preset of them.** The engine (the
+frontier, the parser, the seeder, the completion check and the status) reads the settings of the job and never its mode name. The
+mode is stored on the job (`CrawlJobs.Mode`) only to show it and to return it from the API. A new mode is a new entry in
+configuration, with no code change. A new setting is one property.
 
-| Setting (`CrawlSettings`) | Meaning | `page` | `site` | `spider` |
-|---|---|---|---|---|
-| `MaxDepth` | Link levels below the seed; `0` is the seed alone; none is unlimited | 0 | none | 3 |
-| `MaxUrls` | URLs the job may store; none means all, up to `Crawler:MaxUrlsPerJob` | 6 (the URL and 5 redirects) | none (all) | 500 |
-| `FollowExternalLinks` | Follow links out to other hosts, not only on the hosts of the job | false | false | true |
-| `SeedFromSitemap` | Seed from the sitemaps of the hosts, and wait for them before completing | false | true | false |
-| `RedirectScope` | Where a redirect of the seed may lead: `SameHost`, `WwwVariant` (the `www.` or bare form of the host) or `AnyHost` | `AnyHost` | `WwwVariant` | `SameHost` |
+### The settings
 
-`CrawlPresets` (`Core/Domain`) holds the presets: `Crawler:Modes` binds to a dictionary of `CrawlPreset`, and the three above are
-built in. `docs/operations.md` shows how to add one. `CrawlJob.Create` copies the settings to the job and nothing else decides a
-limit. `Crawler:MaxUrlsPerJob` (default 50,000) becomes the `MaxUrls` of every job that has none, so "all" is bounded.
+`CrawlSettings` (`Core/Domain`) is a record with init properties and defaults. A job holds one (`CrawlJob.Settings`), and so do
+`ClaimedUrl` and `FetchToParse`, which the frontier and the parser read from the job row. A job stores it as one `Settings jsonb`
+column, the only source of truth. A key that is missing reads as the default of the property, so a new setting needs no migration.
 
-A request may override only `linkLimit` (`MaxUrls`, 1 to 10,000), `maxDepth` (0 to 10) and `followExternalLinks`, for any mode:
-"Whole site with depth 2" is `{ "mode": "site", "maxDepth": 2 }`. The other settings belong to the preset. A preset may be changed
-in configuration but not by a request, which keeps what a person can ask for small.
+| Setting | Meaning | Default | `page` | `site` | `spider` |
+|---|---|---|---|---|---|
+| `MaxDepth` | Link levels below the seed; `0` is the seed alone; none is unlimited | none | 0 | none | 3 |
+| `MaxUrls` | URLs the job may store; none means all, up to the ceiling `MaxUrlsPerJob` | none | none | none | 500 |
+| `MaxRedirects` | Redirects the crawl follows one after the other; the next one is rejected | 5 | 5 | 5 | 5 |
+| `FollowExternalLinks` | Follow links out to other hosts, not only on the hosts of the job | false | false | false | true |
+| `SeedFromSitemap` | Seed from the sitemaps of the hosts, and wait for them before completing | false | false | true | false |
+| `RedirectScope` | Where a redirect of a seed may lead: `SameHost`, `WwwVariant` (the `www.` or bare form of the host) or `AnyHost` | `SameHost` | `AnyHost` | `WwwVariant` | `SameHost` |
+| `Result` | What the status shows: `Page` (the one page, as a result card) or `Progress` (counts) | `Progress` | `Page` | `Progress` | `Progress` |
 
-What the settings drive, in the engine:
+A job without a preset, one made by `POST /api/v1/crawl-jobs` or before modes, has the defaults (it stays on its hosts, does not
+seed from a sitemap and shows its progress), its own `MaxDepth` and `MaxUrls`, and the mode `custom`.
+
+### Presets, locks and limits
+
+A preset (`CrawlPreset`) is `Defaults` (a `CrawlSettings`), `Overridable` (the names of the settings a request may replace),
+`Title` and `Line` (the text the dashboard shows). `CrawlPresetOptions` (`Core/Domain`) holds them, bound from `Crawler:Modes`; the
+three above are built in. `CrawlLimits` holds the numbers of the server, bound from `Crawler`:
+
+| Limit | Default | Meaning |
+|---|---|---|
+| `MaxUrlsPerJob` | 50,000 | The ceiling of `MaxUrls`: the effective limit of a job is `Min(settings.MaxUrls ?? ceiling, ceiling)`, for built-in and configured presets and for the legacy request |
+| `MaxLinkLimit` | 10,000 | The largest `linkLimit` of a request |
+| `MaxDepth` | 10 | The largest `maxDepth` of a request |
+
+| Preset | Overridable by a request |
+|---|---|
+| `page` | nothing: the preset is locked |
+| `site` | `maxDepth`, `linkLimit` |
+| `spider` | `maxDepth`, `linkLimit`, `followExternalLinks` |
+
+The names of `Overridable` are the fields of the request (`linkLimit` replaces `MaxUrls`). `CrawlRequestMapper` applies the
+overrides in one generic place: an override of a locked setting, a value out of its range (from `CrawlLimits`), an unknown mode and
+an invalid URL are all collected and answered together as one `400` with a field error each. The preset does the rest.
+
+`CrawlPresetValidator` (`ValidateOnStart` in the API and the worker) fails the start with a message that names the entry when a
+preset has a name that is not a lower-case slug of 1 to 64 characters or is `custom`, a number out of range, an undefined enum
+value or an `Overridable` name that is not a setting. A preset of the configuration is merged into the built-in preset of the same
+name, field by field; the names of `Overridable` are added to the built-in ones.
+
+### What the settings drive
 
 - **`MaxDepth`, `MaxUrls`, `FollowExternalLinks`** decide which links the parser and the frontier store (`JobScope`,
-  `NewUrlInserter`), as before.
+  `NewUrlInserter`). The SQL reads the three it needs with jsonb operators (`JobSettingsSql`); the queries filter by job and
+  status, so no index on the settings is needed and nothing is stored twice.
 - **`SeedFromSitemap`** makes starting the job request a sitemap walk for each of its hosts (`SiteSeeder`,
-  `ISitemapStore.RequestRefresh`, an upsert that the next loop run claims; a walk already running is left alone, and sitemaps read
-  less than 24 hours ago are not walked again). Nothing is seeded inside the HTTP request. One reconciler, run by the sitemap worker
-  on every tick (`SiteSeeder.SeedReady`, `PostgresSiteSeedStore`), seeds every running job with `SeedFromSitemap` and
-  `SitemapSeededAt` NULL whose allowed hosts all have a finished request: `CompletedAt` set by the owner of the lease, or abandoned
-  (`SitemapBatchHandler.MaxAttempts` claims used and the lease expired). The sitemap URLs of its hosts become depth-0 URLs in chunks
-  of 5,000 through `NewUrlInserter`, until the job holds its `MaxUrls` URLs, so URLs that repeat after normalisation do not leave it short. `SitemapUrlCount` (the `urls` of the status) is the number inserted. The seeding holds a lease, not a row lock: each chunk is one short transaction that inserts the URLs and moves the cursor and the count, so pause, cancel and a new allowed host are never blocked, a job paused mid-seed stops at the next chunk, and a seeding that died resumes from its cursor when the lease (5 minutes, renewed with every chunk) expires. A crash or a redeploy between a walk and the seeding only
-  delays the seeding to the next tick. A host with no sitemap seeds 0 URLs, and so does an abandoned host, so a job never waits for
-  ever. `CompleteSql` does not complete a job with `SeedFromSitemap` that is not seeded.
-- **`RedirectScope`** tells `Redirected` which host to allow when a depth-0 seed redirects: any host (`AnyHost`), only the
-  `www.` variant of the host (`WwwVariant`), or none (`SameHost`); the frontier adds the host to the job and, for a job with
-  `SeedFromSitemap`, requests its sitemaps and reopens seeding. An apex to `www` redirect therefore does not end a whole-site crawl at
-  one page. A seed that redirects to a different domain under `WwwVariant` or `SameHost` stops at one page, and the status answers
-  `completed` with the `error` sentence "The URL redirects to another domain, which a site crawl does not follow".
-- **A depth of 0 shows a page result.** The status of a job with `MaxDepth` 0 carries `result` (the card and the Markdown of the one
-  page), says "The crawl was cancelled" when cancelled, is `failed` when it completes with no stored page, and stays `running` while
-  that page is parsed or indexed. `limit` is the `MaxUrls` of any other job, so a whole-site crawl reports the server limit.
+  `ISitemapStore.RequestRefresh`). A reconciler of the sitemap worker (`SiteSeeder.SeedReady`, `PostgresSiteSeedStore`) seeds every
+  running job with `SeedFromSitemap` and `SitemapSeededAt` NULL whose allowed hosts all have a finished request, in chunks of 5,000
+  under a lease, until the job holds its `MaxUrls` URLs. `SitemapUrlCount` (the `urls` of the status) is the number inserted. A host
+  with no sitemap seeds 0 URLs, so a job never waits for ever. `CompleteSql` does not complete a job with `SeedFromSitemap` that is
+  not seeded.
+- **`RedirectScope` and `IsSeed`.** `RedirectScope.Allows(host, target)` says where a redirect may lead. `Redirected` allows the
+  target host of a redirect (the frontier adds it to the job and, with `SeedFromSitemap`, requests its sitemaps) only when the
+  redirecting URL is a seed: `DiscoveredUrls.IsSeed` is set by `AddSeeds` for the seed URLs of the job, and the target of a redirect
+  of a seed keeps the mark, so `http://a` to `https://a` to `https://www.a` still reaches the `www` host. A sitemap URL is
+  inserted at depth 0 but is not a seed, so a sitemap URL that redirects to a foreign host never adds that host, whatever the scope.
+  Without the mark, a depth of 0 stood for a seed, which sitemap URLs share.
+- **`MaxRedirects`.** `DiscoveredUrls.RedirectHops` counts the redirects that led to a URL (0 for a link or a seed). `Redirected`
+  stores the target with `RedirectHops + 1`, and rejects it when `RedirectHops` has reached `MaxRedirects`: the link ends as
+  `redirect-rejected`, which has its own sentence in the status ("The redirect was not followed: it passes the redirect limit of
+  this crawl, or its target is not an http or https address"). Counting through `Depth` was the alternative: it would make a redirect
+  use a link level, so an apex to `www` redirect would cost a level of `MaxDepth`. A counter column costs one column with a
+  constant default (no rewrite, ADR 0010) and leaves the meaning of `Depth` alone. The redirect budget used to hide in
+  `MaxUrls = 6`, which a `linkLimit` override changed; it is a setting of its own now.
+- **`Result`.** The status of a job with `Result = Page` carries `result` (the card and the Markdown of the one page), says "The
+  crawl was cancelled" when cancelled, is `failed` when it completes with no stored page, and stays `running` while that page is
+  parsed or indexed. `limit` is the `MaxUrls` of any other job. `FinalLink` reads at most `MaxRedirects + 1` links and requires
+  `Result = Page` to name a final link from several, so a whole site with a depth of 0, or a job with several seeds, never shows
+  an arbitrary page as "the result". `Result = Page` is meant for a preset with a depth of 0.
 - **robots.txt is obeyed in every mode** (ADR 0005), and so are politeness and the connect-time address check (ADR 0002): a link to
   `http://10.0.0.1/` ends as `blocked-address`.
-- **Existing jobs** keep their behaviour: same host, their own depth and limit, no seeding. Migration 032 backfills the settings from
-  the old mode and names them `custom`; `POST /api/v1/crawl-jobs` stays and creates `custom` jobs (without a limit they get
-  `Crawler:MaxUrlsPerJob`).
 
-**Token.** `CrawlJobs.Token` is a UUID, unique, set when the job is created. It is not guessable and does not reveal how many
-jobs exist. The dashboard keeps its numeric routes, and the status response carries both.
+### Token and API
 
-**API** (`CrawlsController`, `CrawlStatusService`; see `docs/api-contract.md`).
-- `POST /api/v1/crawls` answers `202` with the token and a `Location` header. `mode` is the name of a preset (unknown is `400`);
-  `linkLimit`, `maxDepth` and `followExternalLinks` override it.
-- `GET /api/v1/crawls/{token}` always answers `200` (never `202`), with `Retry-After: 2` while the crawl is not done, and `404` for
-  an unknown token. A client has one code path.
+`CrawlJobs.Token` is a UUID, unique, set when the job is created. It is not guessable and does not reveal how many jobs exist.
+The dashboard keeps its numeric routes, and the status response carries both.
+
+- `GET /api/v1/crawl-modes` lists the limits and every mode with its title, line, settings and `overridable` names. The dashboard
+  renders the picker and the settings step from it and branches on no mode name; it keeps an icon by name with a generic fallback.
+- `POST /api/v1/crawls` answers `202` with the token and a `Location` header made from the route of `GET /crawls/{token}`. `mode`
+  is the name of a preset. `400` carries the problems of the request; a failure to start the job is `404` or `409`, and a job that
+  was inserted and failed to start is cancelled, so no `Pending` job is left behind.
+- `GET /api/v1/crawls/{token}` always answers `200` (never `202`), with `Retry-After: 2` while the crawl is not done (exposed to
+  browsers by CORS), and `404` for an unknown token. `settings` carries every setting, camelCase, enums in lower case.
 - Status words: `queued`, `discovering` (only for a job with `SeedFromSitemap`, while its sitemaps are read), `running`,
-  `completed`, `failed`, `cancelled`. A crawl with depth 0 that completes with no stored page is `failed`, and `error` holds the
-  reason in one sentence.
+  `completed`, `failed`, `cancelled`.
+
+## How to add a setting
+
+1. `src/SamoBot.Core/Domain/CrawlSettings.cs`: one property with its default.
+2. `src/SamoBot.Core/Domain/CrawlPresetOptions.cs`: one line in each built-in preset whose value differs from the default.
+3. The code that enforces it: `JobScope` or `CrawlOutcome` for a rule per link, `CrawlStatusService` for the status, a constant in
+   `src/SamoBot.Adapters/Postgres/JobSettingsSql.cs` when a query needs the value.
+4. If a request may replace it: its name in `OverridableSettings`, its field in `CreateCrawlRequest`, one line in
+   `CrawlRequestMapper.Overrides`, and its range in `CrawlPresetValidator`.
+5. The DTO: `CrawlSettingsDto` in `src/SamoBot.Api/Contracts/CrawlModeContracts.cs`, the type `CrawlSettings` in
+   `src/frontend/src/types/api.ts`, and the mock in `src/frontend/src/mocks/data/crawlModes.ts`.
+6. Docs: the table above, `docs/api-contract.md` and `docs/operations.md`.
+7. Tests: `CrawlPresetOptionsTests`, `CrawlPresetsConfigurationTests` (the binding pins every setting), the field list of
+   `ApiJsonContractTests`, and a test of the enforcement.
+
+There is no migration: the column is jsonb and a missing key reads as the default.
+
+## How to add a mode
+
+Add an entry to `Crawler:Modes` (`docs/operations.md` has an example). It needs a title and a line for the picker, its settings
+under `Defaults` and the names of the settings a request may replace under `Overridable`. The dashboard lists it with a generic icon.
+
+## Migration
+
+Migration `031_AddCrawlModes` holds all the schema of this feature: `CrawlJobs.Mode` (64 characters, default `custom`),
+`Settings jsonb` (existing rows get the defaults with their old `MaxDepth` and `MaxUrls`, and the two old columns are dropped),
+`Token` (unique), the sitemap seeding state (`SitemapSeededAt`, `SitemapUrlCount`, the lease and the cursor) and
+`DiscoveredUrls.IsSeed` and `RedirectHops`. It sets a `lock_timeout`, and its `Down` throws, because clients hold the tokens
+(ADR 0010). Migrations 031 to 033 were never released (they are not on `main`), so they were merged into this one. **A database
+that already ran the old 031, 032 or 033 needs a manual reset** (recreate it, for example `docker compose down -v`), because the
+migration table records them as applied.
 
 ## Alternatives considered
 
-- One generic form with every setting: it keeps the three intents hidden behind eight fields. The settings exist, but a person picks
-  a preset.
-- Locking a setting in a preset: not needed yet, since a request can override only three settings.
-- Branching on the mode name in the engine: every new mode would need a code change in six places.
+- One generic form with every setting: it keeps the three intents hidden behind eight fields. The settings exist, but a person
+  picks a preset.
+- Flat columns for each setting, and generated columns for the ones the SQL reads: every new setting would touch the table, the
+  repository and its queries. One jsonb value does not, and the queries read it with an operator.
+- Branching on the mode name in the engine, or on proxies such as a depth of 0: every new mode would need a code change in six
+  places, and a whole site with a depth of 0 would show a page as its result.
 - A sitemap-only mode: a site without a sitemap would not be crawled, and a sitemap lists less than the site links to.
 - A sequential job id as the public handle: guessable, and it exposes the job count.
 
-## Alternatives and open questions
+## Open questions
 
-- The UUID token is a convenience, not a security boundary. `GET /api/v1/crawl-jobs` lists the tokens of every job to any signed-in
-  user, and `GET /api/v1/crawls/{token}` checks the sign-in, not the owner. Owner checks need a decision on shared crawls first.
+- The UUID token is a convenience, not a security boundary. `GET /api/v1/crawl-jobs` lists the tokens of every job to any
+  signed-in user, and `GET /api/v1/crawls/{token}` checks the sign-in, not the owner. Owner checks need a decision on shared
+  crawls first.
 - The status endpoint is polled (`Retry-After: 2`) while the dashboard also listens to SignalR. One of the two could carry the
   status for both; polling stays because API clients have no hub.
+- `Overridable` names of a configured preset are added to those of the built-in preset of the same name, so configuration cannot
+  lock a setting of a built-in mode. A preset of another name can.
+- The off-site redirect sentence of the status is chosen by the scope of the job, not by the host the redirect went to, which the
+  status does not know.
 
 ## Consequences
 
 - A new mode is configuration: `docs/operations.md` has an example, and `PostgresNewPresetTests` crawls with one built from
   configuration through the frontier, the completion check and the status.
-- One server cap, `Crawler:MaxUrlsPerJob`, protects every job that asks for all pages.
-- The `page` preset's `MaxUrls = 6` is the redirect limit: a longer chain stops, and the crawl fails.
-- A preset with depth 0 is shown as a single page result, whatever its name.
+- One server ceiling, `Crawler:MaxUrlsPerJob`, protects every job.
+- The redirect budget, the page result and the seed mark are settings and columns, not side effects of other numbers.
+- The `Settings` of a job never changes after it is created, so changing a preset affects new crawls only.

@@ -49,39 +49,67 @@ Compose reads `.env` next to `compose.yaml` (copy `.env.example`).
 
 ## Crawl modes
 
-`POST /api/v1/crawls` starts a crawl with a mode, which is a preset of settings; see [ADR 0018](adr/0018-crawl-modes.md). The
-presets come from `Crawler:Modes`. `page`, `site` and `spider` are built in; each entry of the section is a mode, and its fields
-are the settings of a crawl:
+`POST /api/v1/crawls` starts a crawl with a mode, which is a partly locked preset of the settings every crawl has; see
+[ADR 0018](adr/0018-crawl-modes.md), which also lists how to add a setting. The presets come from `Crawler:Modes`. `page`, `site`
+and `spider` are built in. Each entry of the section is a mode:
+
+| Field | Meaning |
+|---|---|
+| `Title`, `Line` | The text of the picker of the dashboard (the name of the mode is shown without a `Title`) |
+| `Defaults` | The settings of the crawl, below |
+| `Overridable` | The names of the settings a request may replace: `maxDepth`, `linkLimit` (the `MaxUrls`), `followExternalLinks`. Anything not listed is locked |
+
+The fields of `Defaults`:
 
 | Field | Default | Meaning |
 |---|---|---|
 | `MaxDepth` | none | Link levels below the seed, `0` is the seed alone, none is unlimited |
 | `MaxUrls` | none | URLs the crawl may store; none means all, up to `Crawler:MaxUrlsPerJob` |
+| `MaxRedirects` | `5` | Redirects followed one after the other |
 | `FollowExternalLinks` | `false` | Follow links out to other hosts |
 | `SeedFromSitemap` | `false` | Seed from the sitemaps of the hosts |
-| `RedirectScope` | `SameHost` | `SameHost`, `WwwVariant` or `AnyHost`: where a redirect of the seed may lead |
+| `RedirectScope` | `SameHost` | `SameHost`, `WwwVariant` or `AnyHost`: where a redirect of a seed may lead |
+| `Result` | `Progress` | `Page` shows the one page as the result of the crawl (use it with a `MaxDepth` of 0), `Progress` shows counts |
 
-A new mode needs no code. This adds `docs`, a crawl of one site to depth 2, seeded from its sitemap, up to 100 pages
-(`appsettings.json` of the API, or the environment variables `Crawler__Modes__docs__MaxDepth=2` and so on):
+A new mode needs no code. This adds `docs`, a crawl of one site to depth 2, seeded from its sitemap, up to 100 pages, where a
+request may change the depth (`appsettings.json` of the API and the worker, or environment variables such as
+`Crawler__Modes__docs__Defaults__MaxDepth=2` and `Crawler__Modes__docs__Overridable__0=maxDepth`):
 
 ```json
 {
   "Crawler": {
     "Modes": {
-      "docs": { "MaxDepth": 2, "MaxUrls": 100, "SeedFromSitemap": true, "RedirectScope": "WwwVariant" }
+      "docs": {
+        "Title": "Documentation",
+        "Line": "Crawl a documentation site from its sitemap.",
+        "Defaults": { "MaxDepth": 2, "MaxUrls": 100, "SeedFromSitemap": true, "RedirectScope": "WwwVariant" },
+        "Overridable": ["maxDepth"]
+      }
     }
   }
 }
 ```
 
-`{ "mode": "docs", "url": "https://example.com/" }` then starts it. Mode names are matched without regard to case and stored in
-lower case. To change a built-in mode, set all the fields you want in its entry. A request may still replace `linkLimit`,
-`maxDepth` and `followExternalLinks` of any mode.
+`{ "mode": "docs", "url": "https://example.com/" }` then starts it, and the dashboard lists it. Mode names are lower-case slugs of
+1 to 64 characters (`custom` is reserved), matched without regard to case. An entry of the configuration is merged into the
+built-in mode of the same name: set only the fields you want to change, and the others keep their built-in value. The names of
+`Overridable` are added to the built-in ones, so a built-in mode cannot be locked further. A request may replace only the settings
+a mode lists in `Overridable`; any other override is answered with a `400` that names the field.
 
-`Crawler:MaxUrlsPerJob` (default 50,000, environment variable `Crawler__MaxUrlsPerJob`, `CRAWLER_MAX_URLS_PER_JOB` in `.env`)
-is the URL limit of every crawl whose mode has none, so one large site cannot fill the frontier. The API reads both settings when
-it creates the job, so set them on the `api` service; `compose.yaml` passes `Crawler__MaxUrlsPerJob` to the `api` and the
-`worker`. The limit is stored on the job, so changing it affects new crawls only.
+The API and the worker check the modes when they start and refuse to start with a message that names the entry of a mode with a
+bad name, a number out of range, an undefined `RedirectScope` or `Result`, or an unknown name in `Overridable`.
+
+The limits of the server are in `Crawler`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MaxUrlsPerJob` | `50000` | The ceiling of the URL limit of every crawl, also of the presets of the configuration and of `POST /api/v1/crawl-jobs`. A crawl without a limit gets it. Environment variable `Crawler__MaxUrlsPerJob`, `CRAWLER_MAX_URLS_PER_JOB` in `.env` |
+| `MaxLinkLimit` | `10000` | The largest `linkLimit` of a request |
+| `MaxDepth` | `10` | The largest `maxDepth` of a request, and of a preset |
+
+The API reads the limits and the modes when it creates the job, so set them on the `api` service; `compose.yaml` passes
+`Crawler__MaxUrlsPerJob` to the `api` and the `worker` (the worker validates the modes of its own configuration too).
+The settings are stored on the job, so changing a mode or a limit affects new crawls only.
 
 ## Security settings
 
