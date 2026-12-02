@@ -22,7 +22,7 @@ worker, the API (port 5080) and the dashboard (http://localhost:8081).
 | `rustfs` | `127.0.0.1:9000`, `127.0.0.1:9001` | S3 API and console |
 | `meilisearch` | `127.0.0.1:7700` | Meilisearch v1.11 |
 | `migrations` | | Runs once; the worker and the API start after it succeeds |
-| `worker` | | The crawl, parse, index, job completion and sitemap loops |
+| `worker` | | The crawl, parse, index, job completion, sitemap and sitemap seeding loops |
 | `chrome` | | Only with the profile `js` (see [JavaScript rendering](#javascript-rendering)) |
 
 Scripts send the key in the header `X-Api-Key`. The [MCP server](../src/SamoBot.Mcp/README.md) does not call the API: it reads
@@ -110,6 +110,20 @@ The limits of the server are in `Crawler`:
 The API reads the limits and the modes when it creates the job, so set them on the `api` service; `compose.yaml` passes
 `Crawler__MaxUrlsPerJob` to the `api` and the `worker` (the worker validates the modes of its own configuration too).
 The settings are stored on the job, so changing a mode or a limit affects new crawls only.
+
+### Sitemap seeding and the upgrade to the crawl modes
+
+A crawl with `SeedFromSitemap` (the `site` mode, and any mode of yours that sets it) waits for the sitemaps of its hosts. The
+`SiteSeedBatchHandler` loop of the worker does that every second: it requests a sitemap walk for each host the crawl still waits
+for, and adds the sitemap URLs once every host is read, up to the URL limit of the crawl. The API takes no part, so a worker must
+be running for such a crawl to leave `discovering`. A sitemap that was read within 24 hours is reused; a host whose walk gave up
+counts as having no sitemap. See [ADR 0008](adr/0008-sitemaps.md).
+
+Migration `031_AddCrawlModes` drops the old `MaxDepth` and `MaxUrls` columns of `CrawlJobs`, which a worker of the previous version
+still reads. **Stop the workers before migrating** (`docker compose stop worker`, run the migrations, start the new worker). The
+API of the previous version cannot create crawls after it. Migration `032_AddSitemapUrlsHostIdIndex` builds an index
+`CONCURRENTLY`, so crawling continues while it runs. A database that ran an earlier build of 031, 032 or 033 from the branch of
+this feature needs a reset (ADR 0018, Migration).
 
 ## Security settings
 

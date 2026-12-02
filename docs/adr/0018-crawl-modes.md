@@ -65,12 +65,13 @@ name, field by field; the names of `Overridable` are added to the built-in ones.
 - **`MaxDepth`, `MaxUrls`, `FollowExternalLinks`** decide which links the parser and the frontier store (`JobScope`,
   `NewUrlInserter`). The SQL reads the three it needs with jsonb operators (`JobSettingsSql`); the queries filter by job and
   status, so no index on the settings is needed and nothing is stored twice.
-- **`SeedFromSitemap`** makes starting the job request a sitemap walk for each of its hosts (`SiteSeeder`,
-  `ISitemapStore.RequestRefresh`). A reconciler of the sitemap worker (`SiteSeeder.SeedReady`, `PostgresSiteSeedStore`) seeds every
-  running job with `SeedFromSitemap` and `SitemapSeededAt` NULL whose allowed hosts all have a finished request, in chunks of 5,000
-  under a lease, until the job holds its `MaxUrls` URLs. `SitemapUrlCount` (the `urls` of the status) is the number inserted. A host
-  with no sitemap seeds 0 URLs, so a job never waits for ever. `CompleteSql` does not complete a job with `SeedFromSitemap` that is
-  not seeded.
+- **`SeedFromSitemap`** makes the job wait for the sitemaps of its hosts and add their URLs to the crawl. The reconciler of the
+  seeding loop (`SiteSeeder.Reconcile`) is the only trigger: it requests a walk for each host that the job still waits for and seeds
+  the job once all its hosts are finished, in chunks of 5,000 per host, until the job holds its `MaxUrls` URLs. Starting a job in the
+  API does nothing for it; the next tick picks the job up. A host with no sitemap seeds 0 URLs, so a job never waits for ever.
+  `CompleteSql` does not complete a job with `SeedFromSitemap` while one of its allowed hosts is not seeded. The status shows
+  `discovering` until then, and `sitemap.urls` is the number of URLs that were inserted. The design (progress per host, no lease, the
+  job row lock) is in [ADR 0008](0008-sitemaps.md).
 - **`RedirectScope` and `IsSeed`.** `RedirectScope.Allows(host, target)` says where a redirect may lead. `Redirected` allows the
   target host of a redirect (the frontier adds it to the job and, with `SeedFromSitemap`, requests its sitemaps) only when the
   redirecting URL is a seed: `DiscoveredUrls.IsSeed` is set by `AddSeeds` for the seed URLs of the job, and the target of a redirect
@@ -132,11 +133,13 @@ under `Defaults` and the names of the settings a request may replace under `Over
 
 Migration `031_AddCrawlModes` holds all the schema of this feature: `CrawlJobs.Mode` (64 characters, default `custom`),
 `Settings jsonb` (existing rows get the defaults with their old `MaxDepth` and `MaxUrls`, and the two old columns are dropped),
-`Token` (unique), the sitemap seeding state (`SitemapSeededAt`, `SitemapUrlCount`, the lease and the cursor) and
-`DiscoveredUrls.IsSeed` and `RedirectHops`. It sets a `lock_timeout`, and its `Down` throws, because clients hold the tokens
-(ADR 0010). Migrations 031 to 033 were never released (they are not on `main`), so they were merged into this one. **A database
-that already ran the old 031, 032 or 033 needs a manual reset** (recreate it, for example `docker compose down -v`), because the
-migration table records them as applied.
+`Token` (unique), the table `JobSeedHosts` (the sitemap seeding progress, one row per job and host; `SitemapSeededAt` and
+`SitemapUrlCount` of a job are derived from it) and `DiscoveredUrls.IsSeed` and `RedirectHops`. Migration 032 adds the
+`SitemapUrls (Host, Id)` index that the seeding reads use, concurrently (ADR 0010). It sets a `lock_timeout`, and its `Down` throws, because clients hold the tokens
+(ADR 0010). Migrations 031 to 033 were never released (they are not on `main`), so they were merged into this one, and the old 032 was
+replaced by the index migration. **A database that already ran the old 031, 032 or 033 needs a manual reset** (recreate it, for
+example `docker compose down -v`), because the migration table records them as applied. Stop the workers before migrating, because
+a worker of the old version reads the columns that 031 drops (`docs/operations.md`).
 
 ## Alternatives considered
 
