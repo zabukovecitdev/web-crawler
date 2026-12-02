@@ -29,7 +29,7 @@ public class PostgresSiteSeedingTests(PostgresFixture postgres) : IAsyncLifetime
     private static List<SitemapEntry> Entries(int count) =>
         Enumerable.Range(0, count).Select(i => new SitemapEntry($"https://{Host}/p{i}", $"https://{Host}/p{i}", null)).ToList();
 
-    private async Task Walked(IReadOnlyList<SitemapEntry> entries)
+    private async Task Walked(List<SitemapEntry> entries)
     {
         var store = new PostgresSitemapStore(postgres.DataSource, _time);
         await store.Enqueue(Host, default);
