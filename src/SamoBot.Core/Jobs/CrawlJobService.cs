@@ -11,7 +11,7 @@ public sealed class CrawlJobService(
     ICrawlEventPublisher events,
     SiteSeeder siteSeeder,
     TimeProvider timeProvider,
-    CrawlPresets presets)
+    CrawlLimits limits)
 {
     public async Task<Result<CrawlJob>> Create(NewCrawlJob request, CancellationToken ct)
     {
@@ -27,8 +27,26 @@ public sealed class CrawlJobService(
             return inserted.ToResult<CrawlJob>();
         }
 
-        var started = await Start(inserted.Value.Id, ct);
+        var started = await StartOrCancel(inserted.Value.Id, ct);
         return started.IsFailed ? started.ToResult<CrawlJob>() : Result.Ok(await Saved(inserted.Value, ct));
+    }
+
+    private async Task<Result> StartOrCancel(int id, CancellationToken ct)
+    {
+        var started = Result.Fail("The crawl could not be started.");
+        try
+        {
+            started = await Start(id, ct);
+        }
+        finally
+        {
+            if (started.IsFailed)
+            {
+                await Cancel(id, CancellationToken.None);
+            }
+        }
+
+        return started;
     }
 
     private sealed record Inserted(int Id, CrawlJob Job);
@@ -41,7 +59,8 @@ public sealed class CrawlJobService(
             return Result.Fail<Inserted>(problems.Select(problem => new Error(problem)));
         }
 
-        var created = CrawlJob.Create(request with { Settings = presets.WithCap(request.Settings) }, timeProvider.GetUtcNow());
+        var capped = request.Settings with { MaxUrls = limits.Cap(request.Settings.MaxUrls) };
+        var created = CrawlJob.Create(request with { Settings = capped }, timeProvider.GetUtcNow());
         if (created.IsFailed)
         {
             return created.ToResult<Inserted>();

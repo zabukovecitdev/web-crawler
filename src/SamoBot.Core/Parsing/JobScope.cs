@@ -9,7 +9,7 @@ public static class JobScope
 
     public static IReadOnlyList<NewUrl> FilterAtDepth(FetchToParse parent, IReadOnlyList<string> urls, int depth)
     {
-        if (parent.MaxDepth is { } maxDepth && depth > maxDepth)
+        if (parent.Settings.MaxDepth is { } maxDepth && depth > maxDepth)
         {
             return [];
         }
@@ -22,5 +22,5 @@ public static class JobScope
     }
 
     private static bool IsAllowedHost(FetchToParse parent, string host) =>
-        parent.FollowExternalLinks || parent.AllowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+        parent.Settings.FollowExternalLinks || parent.AllowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
 }

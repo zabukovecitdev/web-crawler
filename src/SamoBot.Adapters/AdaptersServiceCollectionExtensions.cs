@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Minio;
 using SamoBot.Adapters.Browser;
+using SamoBot.Adapters.Crawling;
 using SamoBot.Adapters.Html;
 using SamoBot.Adapters.Http;
 using SamoBot.Adapters.Markdown;
@@ -45,8 +46,14 @@ public static class AdaptersServiceCollectionExtensions
 
     private static IServiceCollection AddCrawlPresets(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<CrawlPresets>(configuration.GetSection(CrawlerNetworkOptions.SectionName));
-        return services.AddSingleton(provider => provider.GetRequiredService<IOptions<CrawlPresets>>().Value);
+        services.Configure<CrawlLimits>(configuration.GetSection(CrawlLimits.SectionName));
+        services.AddOptions<CrawlPresetOptions>()
+            .Bind(configuration.GetSection(CrawlPresetOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<CrawlPresetOptions>, CrawlPresetValidator>();
+        return services
+            .AddSingleton(provider => provider.GetRequiredService<IOptions<CrawlLimits>>().Value)
+            .AddSingleton(provider => provider.GetRequiredService<IOptions<CrawlPresetOptions>>().Value);
     }
 
     private static IServiceCollection AddFetchers(this IServiceCollection services, IConfiguration configuration)

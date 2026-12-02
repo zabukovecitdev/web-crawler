@@ -9,19 +9,13 @@ public sealed class CrawlJob
     public string? OwnerUserId { get; init; }
     public IReadOnlyList<string> SeedUrls { get; init; } = [];
     public IReadOnlyList<string> AllowedHosts { get; init; } = [];
-    public int? MaxDepth { get; init; }
-    public int? MaxUrls { get; init; }
     public bool UseJsRendering { get; init; }
-    public string Mode { get; init; } = CrawlPresets.Custom;
-    public bool FollowExternalLinks { get; init; }
-    public bool SeedFromSitemap { get; init; }
-    public RedirectScope RedirectScope { get; init; } = RedirectScope.SameHost;
+    public string Mode { get; init; } = CrawlPresetOptions.Custom;
+    public CrawlSettings Settings { get; init; } = new();
     public Guid Token { get; init; }
     public DateTimeOffset? SitemapSeededAt { get; init; }
     public int? SitemapUrlCount { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
-
-    public CrawlSettings Settings => new(MaxDepth, MaxUrls, FollowExternalLinks, SeedFromSitemap, RedirectScope);
 
     public CrawlJobStatus Status { get; private set; } = CrawlJobStatus.Pending;
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -37,19 +31,14 @@ public sealed class CrawlJob
             return Result.Fail("At least one valid seed URL is required.");
         }
 
-        var settings = request.Settings;
         return Result.Ok(new CrawlJob
         {
             OwnerUserId = request.OwnerUserId,
             SeedUrls = seeds,
             AllowedHosts = hosts,
-            MaxDepth = settings.MaxDepth,
-            MaxUrls = settings.MaxUrls,
             UseJsRendering = request.UseJsRendering,
             Mode = request.Mode,
-            FollowExternalLinks = settings.FollowExternalLinks,
-            SeedFromSitemap = settings.SeedFromSitemap,
-            RedirectScope = settings.RedirectScope,
+            Settings = request.Settings,
             Token = Guid.NewGuid(),
             CreatedAt = now,
             UpdatedAt = now
@@ -60,7 +49,7 @@ public sealed class CrawlJob
         SeedUrls
             .Select(seed => UrlNormalizer.TryClean(seed, out var clean) ? clean : null)
             .OfType<Uri>()
-            .Select(clean => new NewUrl(Id, clean.AbsoluteUri, clean.AbsoluteUri, clean.Authority, 0))
+            .Select(clean => new NewUrl(Id, clean.AbsoluteUri, clean.AbsoluteUri, clean.Authority, 0, IsSeed: true))
             .DistinctBy(seed => seed.NormalizedUrl)
             .ToList();
 

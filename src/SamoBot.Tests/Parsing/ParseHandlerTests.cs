@@ -7,7 +7,7 @@ namespace SamoBot.Tests.Parsing;
 
 public class ParseHandlerTests
 {
-    private static readonly FetchToParse Fetch = TestDirectives.Fetch("https://a.example/x", depth: 0) with { MaxDepth = 5 };
+    private static readonly FetchToParse Fetch = TestDirectives.Fetch("https://a.example/x", depth: 0) with { Settings = new CrawlSettings { MaxDepth = 5 } };
 
     private static ParsedPage Page(params MetaTag[] meta) => new()
     {

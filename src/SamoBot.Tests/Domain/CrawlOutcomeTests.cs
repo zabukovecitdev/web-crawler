@@ -50,7 +50,7 @@ public class CrawlOutcomeTests
 
         update.Status.Should().Be(UrlStatus.Disabled);
         update.FailReason.Should().Be("redirect");
-        update.NewUrl.Should().Be(new NewUrl(7, "https://a.example/new?b=2&a=1", "https://a.example/new?a=1&b=2", "a.example", 3));
+        update.NewUrl.Should().Be(new NewUrl(7, "https://a.example/new?b=2&a=1", "https://a.example/new?a=1&b=2", "a.example", 3, RedirectHops: 1));
     }
 
     [Fact]
@@ -59,10 +59,44 @@ public class CrawlOutcomeTests
         var update = new Redirected("ftp://a.example/file").ToUpdate(Url(), Now);
 
         update.NewUrl.Should().BeNull();
+        update.FailReason.Should().Be(Redirected.Rejected);
+    }
+
+    [Theory]
+    [InlineData(0, 5, true)]
+    [InlineData(4, 5, true)]
+    [InlineData(5, 5, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 2, true)]
+    public void ARedirectIsFollowedOnlyWhileTheHopsAreUnderTheRedirectLimitOfTheSettings(int hops, int maxRedirects, bool followed)
+    {
+        var url = Url() with { RedirectHops = hops, Settings = new CrawlSettings { MaxRedirects = maxRedirects } };
+
+        var update = new Redirected("https://a.example/next").ToUpdate(url, Now);
+
+        (update.NewUrl is not null, update.FailReason).Should().Be((followed, followed ? Redirected.Reason : Redirected.Rejected));
+    }
+
+    [Fact]
+    public void TheTargetOfARedirectCountsOneMoreHopAndKeepsTheSeedMark()
+    {
+        var url = SeedOn("a.example") with { RedirectHops = 2 };
+
+        var update = new Redirected("https://www.a.example/").ToUpdate(url, Now);
+
+        update.NewUrl.Should().Be(new NewUrl(7, "https://www.a.example/", "https://www.a.example/", "www.a.example", 0, RedirectHops: 3, IsSeed: true));
+    }
+
+    [Fact]
+    public void TheTargetOfARedirectOfAUrlThatIsNotASeedIsNotASeed()
+    {
+        var update = new Redirected("https://www.a.example/").ToUpdate(SeedOn("a.example") with { IsSeed = false }, Now);
+
+        update.NewUrl!.IsSeed.Should().BeFalse();
     }
 
     private static ClaimedUrl SeedOn(string host, RedirectScope scope = RedirectScope.WwwVariant) =>
-        Url() with { Host = host, Url = $"https://{host}/", Depth = 0, RedirectScope = scope };
+        Url() with { Host = host, Url = $"https://{host}/", Depth = 0, IsSeed = true, Settings = new CrawlSettings { RedirectScope = scope } };
 
     [Theory]
     [InlineData("example.com", "https://www.example.com/", "www.example.com")]
@@ -85,10 +119,14 @@ public class CrawlOutcomeTests
         update.AllowedHost.Should().BeNull();
     }
 
-    [Fact]
-    public void ARedirectOfADeeperUrlToTheWwwVariantNamesNoHostToAllow()
+    [Theory]
+    [InlineData(RedirectScope.WwwVariant)]
+    [InlineData(RedirectScope.AnyHost)]
+    public void ARedirectOfAUrlThatIsNotASeedNamesNoHostToAllowEvenAtDepthZero(RedirectScope scope)
     {
-        var update = new Redirected("https://www.a.example/").ToUpdate(SeedOn("a.example") with { Depth = 1 }, Now);
+        var sitemapUrl = SeedOn("a.example", scope) with { IsSeed = false, Depth = 0 };
+
+        var update = new Redirected("https://other.example/").ToUpdate(sitemapUrl, Now);
 
         update.AllowedHost.Should().BeNull();
     }

@@ -39,37 +39,32 @@ public sealed record Blocked : CrawlOutcome
 public sealed record Redirected(string TargetUrl) : CrawlOutcome
 {
     public const string Reason = "redirect";
-    private const string WwwPrefix = "www.";
+    public const string Rejected = "redirect-rejected";
 
     public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now)
     {
         var target = ResolveTarget(url);
+        if (target is null)
+        {
+            return Disable(url, Rejected);
+        }
+
         return Disable(url, Reason, target) with { AllowedHost = HostToAllow(url, target) };
     }
 
-    private static string? HostToAllow(ClaimedUrl url, NewUrl? target)
+    private static string? HostToAllow(ClaimedUrl url, NewUrl target)
     {
-        if (target is null || url.Depth != 0)
+        var otherHost = !string.Equals(url.Host, target.Host, StringComparison.OrdinalIgnoreCase);
+        return url.IsSeed && otherHost && url.Settings.RedirectScope.Allows(url.Host, target.Host) ? target.Host : null;
+    }
+
+    private NewUrl? ResolveTarget(ClaimedUrl url)
+    {
+        if (url.RedirectHops >= url.Settings.MaxRedirects)
         {
             return null;
         }
 
-        return url.RedirectScope switch
-        {
-            RedirectScope.AnyHost => target.Host,
-            RedirectScope.WwwVariant when IsWwwVariant(url.Host, target.Host) => target.Host,
-            _ => null
-        };
-    }
-
-    private static bool IsWwwVariant(string host, string other) =>
-        !string.Equals(host, other, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(WithoutWww(host), WithoutWww(other), StringComparison.OrdinalIgnoreCase);
-
-    private static string WithoutWww(string host) => host.StartsWith(WwwPrefix, StringComparison.OrdinalIgnoreCase) ? host[WwwPrefix.Length..] : host;
-
-    private NewUrl? ResolveTarget(ClaimedUrl url)
-    {
         if (!Uri.TryCreate(new Uri(url.Url), TargetUrl, out var target) || !IsWeb(target))
         {
             return null;
@@ -80,7 +75,7 @@ public sealed record Redirected(string TargetUrl) : CrawlOutcome
             return null;
         }
 
-        return new NewUrl(url.CrawlJobId, target.AbsoluteUri, normalized.AbsoluteUri, normalized.Authority, url.Depth);
+        return new NewUrl(url.CrawlJobId, target.AbsoluteUri, normalized.AbsoluteUri, normalized.Authority, url.Depth, url.RedirectHops + 1, url.IsSeed);
     }
 
     private static bool IsWeb(Uri uri) => uri.Scheme is "http" or "https";

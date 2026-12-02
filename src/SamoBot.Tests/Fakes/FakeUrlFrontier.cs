@@ -31,8 +31,15 @@ public sealed class FakeUrlFrontier(params ClaimedUrl[] due) : IUrlFrontier
         return Task.FromResult(RequeueResult);
     }
 
+    public bool AddSeedsFails { get; set; }
+
     public Task AddSeeds(int crawlJobId, IReadOnlyList<NewUrl> seeds, CancellationToken ct)
     {
+        if (AddSeedsFails)
+        {
+            throw new InvalidOperationException("The seeds could not be stored.");
+        }
+
         AddedSeeds.Add((crawlJobId, seeds));
         return Task.CompletedTask;
     }

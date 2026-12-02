@@ -38,27 +38,30 @@ public class PostgresNewPresetTests(PostgresFixture postgres) : IAsyncLifetime
 
     private PostgresSiteSeedStore Seeds => new(postgres.DataSource, _time);
 
-    private static CrawlPresets DocsPresets() => new ConfigurationBuilder()
+    private static readonly CrawlLimits Limits = new();
+
+    private static CrawlPresetOptions DocsPresets() => new ConfigurationBuilder()
         .AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Crawler:Modes:docs:MaxDepth"] = "2",
-            ["Crawler:Modes:docs:MaxUrls"] = "100",
-            ["Crawler:Modes:docs:SeedFromSitemap"] = "true"
+            ["Crawler:Modes:docs:Defaults:MaxDepth"] = "2",
+            ["Crawler:Modes:docs:Defaults:MaxUrls"] = "100",
+            ["Crawler:Modes:docs:Defaults:SeedFromSitemap"] = "true"
         })
         .Build()
         .GetSection("Crawler")
-        .Get<CrawlPresets>()!;
+        .Get<CrawlPresetOptions>()!;
 
     private async Task<CrawlJob> StartedDocsJob()
     {
-        var presets = DocsPresets();
         var request = new CreateCrawlRequest { Mode = "docs", Url = $"https://{Host}/start" };
-        var input = CrawlRequestMapper.ToNewJob(request, null, presets).Value;
-        var created = CrawlJob.Create(input with { Settings = presets.WithCap(input.Settings) }, TestData.Now).Value;
-        var job = (await Jobs.Find(await Jobs.Insert(created, default), default))!;
-        job.Start(TestData.Now);
-        await Jobs.Save(job, default);
-        return job;
+        var input = CrawlRequestMapper.ToNewJob(request, null, DocsPresets(), Limits).Value;
+        return await Started(input.Settings, input.Mode);
+    }
+
+    private async Task<CrawlJob> Started(CrawlSettings settings, string mode)
+    {
+        var running = TestJobs.From(settings with { MaxUrls = Limits.Cap(settings.MaxUrls) }, CrawlJobStatus.Running, mode);
+        return (await Jobs.Find(await Jobs.Insert(running, default), default))!;
     }
 
     private async Task Walked(int count)
@@ -81,7 +84,7 @@ public class PostgresNewPresetTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var job = await StartedDocsJob();
 
-        (job.Mode, job.Settings).Should().Be(("docs", new CrawlSettings(2, 100, false, true, RedirectScope.SameHost)));
+        (job.Mode, job.Settings).Should().Be(("docs", new CrawlSettings { MaxDepth = 2, MaxUrls = 100, SeedFromSitemap = true }));
     }
 
     [Fact]
@@ -108,6 +111,23 @@ public class PostgresNewPresetTests(PostgresFixture postgres) : IAsyncLifetime
         var stored = await PostgresTestData.Scalar<int>(
             postgres.DataSource, """SELECT count(*)::int FROM "DiscoveredUrls" WHERE "CrawlJobId" = @id""", new { id = job.Id });
         stored.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task ASitemapUrlThatRedirectsToAnotherHostNeverExpandsTheHostsOfAnAnyHostPresetThatSeedsFromTheSitemap()
+    {
+        var job = await Started(new CrawlSettings { SeedFromSitemap = true, RedirectScope = RedirectScope.AnyHost }, "docs");
+        await Walked(2);
+        await Seeds.SeedReady(SitemapBatchHandler.MaxAttempts, default);
+        var sitemapUrl = (await Frontier.Claim(10, Lease, TimeSpan.FromSeconds(30), default)).First();
+
+        await Frontier.Complete(sitemapUrl, new Redirected("https://foreign.example/").ToUpdate(sitemapUrl, TestData.Now), null, default);
+
+        sitemapUrl.IsSeed.Should().BeFalse();
+        var hosts = await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "AllowedHosts" FROM "CrawlJobs" WHERE "Id" = @id""", new { id = job.Id });
+        hosts.Should().NotContain("foreign.example");
+        var stored = await PostgresTestData.Scalar<int>(postgres.DataSource, """SELECT count(*)::int FROM "DiscoveredUrls" WHERE "Host" = 'foreign.example'""");
+        stored.Should().Be(0);
     }
 
     [Fact]

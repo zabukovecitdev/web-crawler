@@ -11,7 +11,11 @@ public sealed record ClaimedUrl
     public required int FailCount { get; init; }
     public required bool UseJsRendering { get; init; }
 
-    public RedirectScope RedirectScope { get; init; } = RedirectScope.SameHost;
+    public CrawlSettings Settings { get; init; } = new();
+
+    public bool IsSeed { get; init; }
+
+    public int RedirectHops { get; init; }
 
     public int CrawlDelayMs { get; init; } = 1000;
 

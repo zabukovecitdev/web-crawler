@@ -41,8 +41,8 @@ public class PostgresSiteSeedingTests(PostgresFixture postgres) : IAsyncLifetime
     private Task<int> SiteJob(int? maxUrls = null) => PostgresTestData.Scalar<int>(
         postgres.DataSource,
         """
-        INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "SeedFromSitemap", "MaxUrls")
-        VALUES ('Running', '["a.example"]', '[]', 'site', true, @maxUrls) RETURNING "Id"
+        INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "Settings")
+        VALUES ('Running', '["a.example"]', '[]', 'site', jsonb_build_object('seedFromSitemap', true, 'maxUrls', @maxUrls::int)) RETURNING "Id"
         """,
         new { maxUrls });
 

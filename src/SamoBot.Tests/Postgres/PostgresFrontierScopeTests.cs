@@ -21,11 +21,12 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
 
     private PostgresUrlFrontier Frontier() => new(postgres.DataSource, _time);
 
-    private async Task<ClaimedUrl> ClaimOneOf(string url, string allowedHosts, bool seedFromSitemap, string redirectScope)
+    private async Task<ClaimedUrl> ClaimOneOf(string url, string allowedHosts, bool seedFromSitemap, RedirectScope redirectScope, bool isSeed = true)
     {
-        var job = await PostgresTestData.InsertModeJob(
-            postgres.DataSource, "site", allowedHosts, seedFromSitemap: seedFromSitemap, redirectScope: redirectScope);
-        await PostgresTestData.InsertUrl(postgres.DataSource, job, url);
+        var settings = new CrawlSettings { SeedFromSitemap = seedFromSitemap, RedirectScope = redirectScope };
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "site", allowedHosts, settings);
+        var id = await PostgresTestData.InsertUrl(postgres.DataSource, job, url);
+        await PostgresTestData.SetSeed(postgres.DataSource, id, isSeed);
         return (await Frontier().Claim(1, Lease, Hold, default)).Single();
     }
 
@@ -41,20 +42,30 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
     };
 
     [Theory]
-    [InlineData("SameHost", RedirectScope.SameHost)]
-    [InlineData("WwwVariant", RedirectScope.WwwVariant)]
-    [InlineData("AnyHost", RedirectScope.AnyHost)]
-    public async Task ClaimCarriesTheRedirectScopeOfTheJob(string stored, RedirectScope expected)
+    [InlineData(RedirectScope.SameHost)]
+    [InlineData(RedirectScope.WwwVariant)]
+    [InlineData(RedirectScope.AnyHost)]
+    public async Task ClaimCarriesTheSettingsOfTheJob(RedirectScope scope)
     {
-        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", false, stored);
+        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", true, scope);
 
-        url.RedirectScope.Should().Be(expected);
+        url.Settings.Should().Be(new CrawlSettings { SeedFromSitemap = true, RedirectScope = scope });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClaimCarriesTheSeedMarkOfTheUrl(bool isSeed)
+    {
+        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", false, RedirectScope.SameHost, isSeed);
+
+        url.IsSeed.Should().Be(isSeed);
     }
 
     [Fact]
     public async Task ASeedThatRedirectsToItsWwwVariantAllowsItRequestsItsSitemapsAndReopensSeedingFromTheStart()
     {
-        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", true, "WwwVariant");
+        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", true, RedirectScope.WwwVariant);
         await PostgresTestData.Scalar<int>(
             postgres.DataSource, """UPDATE "CrawlJobs" SET "SitemapSeededAt" = @now, "SitemapSeedCursor" = 9 WHERE "Id" = @id RETURNING 1""", new { now = TestData.Now, id = url.CrawlJobId });
 
@@ -72,7 +83,7 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
     [Fact]
     public async Task AWwwVariantRedirectOfAJobThatDoesNotSeedFromTheSitemapRequestsNoSitemap()
     {
-        var url = await ClaimOneOf("https://c.example/", """["c.example"]""", false, "WwwVariant");
+        var url = await ClaimOneOf("https://c.example/", """["c.example"]""", false, RedirectScope.WwwVariant);
 
         await Frontier().Complete(url, new Redirected("https://www.c.example/").ToUpdate(url, TestData.Now), Fetch(), default);
 

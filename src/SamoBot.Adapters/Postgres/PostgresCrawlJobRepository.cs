@@ -10,9 +10,8 @@ namespace SamoBot.Adapters.Postgres;
 public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : ICrawlJobRepository
 {
     private const string Columns = """
-        "Id", "OwnerUserId", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-        "Mode", "FollowExternalLinks", "SeedFromSitemap", "RedirectScope", "Token", "SitemapSeededAt", "SitemapUrlCount",
-        "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
+        "Id", "OwnerUserId", "SeedUrls", "AllowedHosts", "UseJsRendering", "Mode", "Settings", "Token",
+        "SitemapSeededAt", "SitemapUrlCount", "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
         """;
 
     private const string GetSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" WHERE "Id" = @Id""";
@@ -23,11 +22,9 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
 
     private const string InsertSql = $"""
         INSERT INTO "{TableNames.CrawlJobs}"
-            ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-             "Mode", "FollowExternalLinks", "SeedFromSitemap", "RedirectScope", "Token", "CreatedAt", "UpdatedAt")
+            ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "UseJsRendering", "Mode", "Settings", "Token", "CreatedAt", "UpdatedAt")
         VALUES
-            (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @MaxDepth, @MaxUrls, @UseJsRendering,
-             @Mode, @FollowExternalLinks, @SeedFromSitemap, @RedirectScope, @Token, @CreatedAt, @UpdatedAt)
+            (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @UseJsRendering, @Mode, @Settings::jsonb, @Token, @CreatedAt, @UpdatedAt)
         RETURNING "Id"
         """;
 
@@ -41,7 +38,7 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         UPDATE "{TableNames.CrawlJobs}" j
         SET "Status" = 'Completed', "CompletedAt" = @Now, "UpdatedAt" = @Now
         WHERE j."Status" = 'Running'
-          AND (j."SeedFromSitemap" = false OR j."SitemapSeededAt" IS NOT NULL)
+          AND (NOT {JobSettingsSql.SeedFromSitemap} OR j."SitemapSeededAt" IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM "{TableNames.DiscoveredUrls}" u
               WHERE u."CrawlJobId" = j."Id"
@@ -101,13 +98,9 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         Status = job.Status.ToString(),
         SeedUrls = JsonSerializer.Serialize(job.SeedUrls, JsonDefaults.Options),
         AllowedHosts = JsonSerializer.Serialize(job.AllowedHosts, JsonDefaults.Options),
-        job.MaxDepth,
-        job.MaxUrls,
         job.UseJsRendering,
         job.Mode,
-        job.FollowExternalLinks,
-        job.SeedFromSitemap,
-        RedirectScope = job.RedirectScope.ToString(),
+        Settings = JsonSerializer.Serialize(job.Settings, JsonDefaults.Options),
         job.Token,
         job.CreatedAt,
         job.UpdatedAt,

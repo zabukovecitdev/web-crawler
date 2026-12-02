@@ -13,7 +13,7 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
 
     private const string ReadyJobsSql = $"""
         SELECT j."Id" FROM "{TableNames.CrawlJobs}" j
-        WHERE j."Status" = 'Running' AND j."SeedFromSitemap" AND j."SitemapSeededAt" IS NULL
+        WHERE j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap} AND j."SitemapSeededAt" IS NULL
           AND (j."SitemapSeedLeaseUntil" IS NULL OR j."SitemapSeedLeaseUntil" < @Now)
           AND NOT EXISTS (
               SELECT 1 FROM jsonb_array_elements_text(j."AllowedHosts"::jsonb) AS h(host)
@@ -26,10 +26,10 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
         """;
 
     private const string ClaimSql = $"""
-        UPDATE "{TableNames.CrawlJobs}"
-        SET "SitemapSeedLeaseUntil" = @LeaseUntil, "SitemapUrlCount" = COALESCE("SitemapUrlCount", 0)
-        WHERE "Id" = @JobId AND "Status" = 'Running' AND "SeedFromSitemap" AND "SitemapSeededAt" IS NULL
-          AND ("SitemapSeedLeaseUntil" IS NULL OR "SitemapSeedLeaseUntil" < @Now)
+        UPDATE "{TableNames.CrawlJobs}" j
+        SET "SitemapSeedLeaseUntil" = @LeaseUntil, "SitemapUrlCount" = COALESCE(j."SitemapUrlCount", 0)
+        WHERE j."Id" = @JobId AND j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap} AND j."SitemapSeededAt" IS NULL
+          AND (j."SitemapSeedLeaseUntil" IS NULL OR j."SitemapSeedLeaseUntil" < @Now)
         RETURNING "SitemapSeedCursor"
         """;
 
@@ -43,7 +43,7 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
     private const string ProgressSql = $"""
         WITH state AS (
             SELECT j."Id", @LastChunk OR (SELECT count(*) FROM "{TableNames.DiscoveredUrls}" u WHERE u."CrawlJobId" = j."Id")
-                >= COALESCE(j."MaxUrls", 2147483647) AS done
+                >= COALESCE({JobSettingsSql.MaxUrls}, 2147483647) AS done
             FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @JobId
         )
         UPDATE "{TableNames.CrawlJobs}" j

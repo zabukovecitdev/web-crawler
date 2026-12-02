@@ -8,5 +8,5 @@ public sealed record NewCrawlJob(
     CrawlSettings Settings)
 {
     public static NewCrawlJob Custom(string? ownerUserId, IReadOnlyList<string> seedUrls, int? maxDepth, int? maxUrls, bool useJsRendering) =>
-        new(ownerUserId, seedUrls, useJsRendering, CrawlPresets.Custom, new CrawlSettings(maxDepth, maxUrls, false, false, RedirectScope.SameHost));
+        new(ownerUserId, seedUrls, useJsRendering, CrawlPresetOptions.Custom, new CrawlSettings { MaxDepth = maxDepth, MaxUrls = maxUrls });
 }

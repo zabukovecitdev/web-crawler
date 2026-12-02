@@ -39,7 +39,7 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         WHERE p."Id" = u."Id" AND j."Id" = u."CrawlJobId"
           AND (u."Status" = 'Idle' OR (u."Status" = 'InFlight' AND u."LeaseUntil" < @Now))
         RETURNING u."Id", u."CrawlJobId", u."Host", u."Url", u."NormalizedUrl", u."Depth", u."FailCount",
-                  u."UseJsRendering", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."RedirectScope"
+                  u."UseJsRendering", u."IsSeed", u."RedirectHops", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."Settings"
         """;
 
     private const string InsertFetchSql = $"""
@@ -79,11 +79,11 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
 
     private const string AllowHostSql = $"""
         WITH allowed AS (
-            UPDATE "{TableNames.CrawlJobs}"
-            SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text, "SitemapSeededAt" = NULL,
+            UPDATE "{TableNames.CrawlJobs}" j
+            SET "AllowedHosts" = (j."AllowedHosts"::jsonb || to_jsonb(@Host::text))::text, "SitemapSeededAt" = NULL,
                 "SitemapSeedCursor" = 0
-            WHERE "Id" = @JobId AND NOT jsonb_exists("AllowedHosts"::jsonb, @Host)
-            RETURNING "SeedFromSitemap"
+            WHERE j."Id" = @JobId AND NOT jsonb_exists(j."AllowedHosts"::jsonb, @Host)
+            RETURNING {JobSettingsSql.SeedFromSitemap} AS "SeedFromSitemap"
         )
         INSERT INTO "{TableNames.SitemapRequests}" ("Host", "RequestedAt")
         SELECT @Host, @Now FROM allowed WHERE "SeedFromSitemap"
@@ -101,6 +101,8 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
                OR ("Status" = 'Idle' AND "FailCount" > 0)
                OR ("Status" = 'Disabled' AND "FailReason" NOT IN ('redirect', 'robots', 'blocked-address')))
         """;
+
+    static PostgresUrlFrontier() => DapperTypeHandlers.Register();
 
     public async Task<int> Requeue(int crawlJobId, RequeueScope scope, CancellationToken ct)
     {

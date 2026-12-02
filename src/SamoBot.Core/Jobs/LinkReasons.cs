@@ -7,7 +7,8 @@ namespace SamoBot.Core.Jobs;
 public static class LinkReasons
 {
     public const string Robots = "robots";
-    public const string OffSiteRedirect = "The URL redirects to another domain, which a site crawl does not follow";
+    public const string OffSiteRedirect = "The URL redirects to another address, which this crawl does not follow";
+    private const string RedirectRejected = "The redirect was not followed: it passes the redirect limit of this crawl, or its target is not an http or https address";
     private const string HttpPrefix = "http-";
     private const string MaxFailures = "max-failures";
 
@@ -28,6 +29,7 @@ public static class LinkReasons
             "timeout" => "Timed out",
             MaxFailures => $"Gave up after {OutcomeClassifier.MaxFailures} attempts",
             "network-error" => "Network error",
+            Redirected.Rejected => "Redirect not followed",
             _ => reason
         };
     }
@@ -36,7 +38,8 @@ public static class LinkReasons
     {
         Robots => "robots.txt disallows this page",
         Blocked.Reason => "The address is private or reserved",
-        Redirected.Reason => "Too many redirects",
+        Redirected.Reason => "The URL redirects to an address that was not crawled",
+        Redirected.Rejected => RedirectRejected,
         null or "" => link.State == LinkState.Skipped ? NotStored(link).TrimEnd('.') : $"HTTP {Code(link)}",
         _ => Label(link.FailReason)
     };
@@ -46,6 +49,11 @@ public static class LinkReasons
         if (link.FailReason == MaxFailures)
         {
             return $"Gave up after {OutcomeClassifier.MaxFailures} failed attempts. The last answer was {LastAnswer(link)}.";
+        }
+
+        if (link.FailReason == Redirected.Rejected)
+        {
+            return $"{RedirectRejected}.";
         }
 
         return link.StatusCode is > 0

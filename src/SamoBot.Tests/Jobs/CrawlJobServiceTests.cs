@@ -20,7 +20,7 @@ public class CrawlJobServiceTests
     public CrawlJobServiceTests()
     {
         _seeding = new SiteSeeder(_sitemaps, _seeds, _events);
-        _service = new CrawlJobService(_jobs, _frontier, _events, _seeding, new FakeTimeProvider(TestData.Now), new CrawlPresets { MaxUrlsPerJob = 1000 });
+        _service = new CrawlJobService(_jobs, _frontier, _events, _seeding, new FakeTimeProvider(TestData.Now), new CrawlLimits { MaxUrlsPerJob = 1000 });
     }
 
     private static NewCrawlJob Request(params string[] seeds) => NewCrawlJob.Custom(null, seeds, 2, 100, false);
@@ -58,15 +58,44 @@ public class CrawlJobServiceTests
     {
         var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, null, false), default);
 
-        result.Value.MaxUrls.Should().Be(1000);
+        result.Value.Settings.MaxUrls.Should().Be(1000);
     }
 
     [Fact]
-    public async Task CreateKeepsTheUrlLimitOfAJobThatHasOne()
+    public async Task CreateKeepsTheUrlLimitOfAJobThatIsUnderTheServerLimit()
+    {
+        var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, 500, false), default);
+
+        result.Value.Settings.MaxUrls.Should().Be(500);
+    }
+
+    [Fact]
+    public async Task CreateCapsTheUrlLimitOfAJobAtTheServerLimit()
     {
         var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, 5000, false), default);
 
-        result.Value.MaxUrls.Should().Be(5000);
+        result.Value.Settings.MaxUrls.Should().Be(1000);
+    }
+
+    [Fact]
+    public async Task CreateOfAPresetJobCapsItsUrlLimitToo()
+    {
+        var request = TestPresets.Job("spider") with { Settings = TestPresets.Settings("spider") with { MaxUrls = 4000 } };
+
+        var result = await _service.Create(request, default);
+
+        result.Value.Settings.MaxUrls.Should().Be(1000);
+    }
+
+    [Fact]
+    public async Task CreateAndStartCancelsTheInsertedJobWhenStartingFails()
+    {
+        _frontier.AddSeedsFails = true;
+
+        var act = () => _service.CreateAndStart(Request("https://a.example/"), default);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        _jobs.Saved.Should().ContainSingle().Which.Status.Should().Be(CrawlJobStatus.Cancelled);
     }
 
     [Fact]
@@ -88,7 +117,7 @@ public class CrawlJobServiceTests
         result.IsSuccess.Should().BeTrue();
         job.Status.Should().Be(CrawlJobStatus.Running);
         _frontier.AddedSeeds.Should().ContainSingle().Which.Seeds.Should()
-            .Equal(new NewUrl(5, "https://a.example/start", "https://a.example/start", "a.example", 0));
+            .Equal(new NewUrl(5, "https://a.example/start", "https://a.example/start", "a.example", 0, IsSeed: true));
         _jobs.Saved.Should().Equal(job);
         _events.Published.Should().ContainSingle(e => e.EventType == CrawlEventTypes.JobStarted);
     }
@@ -96,7 +125,7 @@ public class CrawlJobServiceTests
     [Fact]
     public async Task StartOfASiteJobRequestsASitemapWalkForItsHost()
     {
-        _jobs.Add(new CrawlJob { Id = 5, SeedFromSitemap = true, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
+        _jobs.Add(new CrawlJob { Id = 5, Settings = new CrawlSettings { SeedFromSitemap = true }, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
 
         await _service.Start(5, default);
 
@@ -107,7 +136,7 @@ public class CrawlJobServiceTests
     public async Task StartOfASiteJobWithFreshSitemapsStillSeedsNothingInTheRequest()
     {
         _sitemaps.Fresh = true;
-        _jobs.Add(new CrawlJob { Id = 5, SeedFromSitemap = true, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
+        _jobs.Add(new CrawlJob { Id = 5, Settings = new CrawlSettings { SeedFromSitemap = true }, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
 
         await _service.Start(5, default);
 

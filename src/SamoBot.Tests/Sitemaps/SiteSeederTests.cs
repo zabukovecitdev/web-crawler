@@ -14,7 +14,7 @@ public class SiteSeederTests
     private SiteSeeder Seeder => new(_sitemaps, _seeds, _events);
 
     private static CrawlJob Job(bool seedFromSitemap, DateTimeOffset? seededAt = null) =>
-        new() { Id = 7, SeedFromSitemap = seedFromSitemap, AllowedHosts = ["a.example", "www.a.example"], SitemapSeededAt = seededAt };
+        new() { Id = 7, Settings = new CrawlSettings { SeedFromSitemap = seedFromSitemap }, AllowedHosts = ["a.example", "www.a.example"], SitemapSeededAt = seededAt };
 
     [Fact]
     public async Task BeginRequestsAWalkForEveryAllowedHostAndNeverSeedsInTheRequest()

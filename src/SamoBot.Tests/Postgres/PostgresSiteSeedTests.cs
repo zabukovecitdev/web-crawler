@@ -46,7 +46,7 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     private Task<int> SiteJob(string allowedHosts = """["a.example"]""") =>
-        PostgresTestData.InsertModeJob(postgres.DataSource, "site", allowedHosts, seedFromSitemap: true, redirectScope: "WwwVariant");
+        PostgresTestData.InsertModeJob(postgres.DataSource, "site", allowedHosts, new CrawlSettings { SeedFromSitemap = true, RedirectScope = RedirectScope.WwwVariant });
 
     private Task<IReadOnlyList<SiteSeeded>> SeedReady() => Seeds.SeedReady(SitemapBatchHandler.MaxAttempts, default);
 
@@ -88,7 +88,7 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     {
         await Walked(5);
         var jobId = await SiteJob();
-        await PostgresTestData.Scalar<int>(postgres.DataSource, """UPDATE "CrawlJobs" SET "MaxUrls" = 2 WHERE "Id" = @jobId RETURNING 1""", new { jobId });
+        await PostgresTestData.Scalar<int>(postgres.DataSource, """UPDATE "CrawlJobs" SET "Settings" = jsonb_set("Settings", '{maxUrls}', '2') WHERE "Id" = @jobId RETURNING 1""", new { jobId });
 
         await SeedReady();
 
@@ -130,7 +130,7 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     {
         await Walked(2);
         var named = await PostgresTestData.InsertModeJob(postgres.DataSource, "site");
-        var other = await PostgresTestData.InsertModeJob(postgres.DataSource, "docs", seedFromSitemap: true);
+        var other = await PostgresTestData.InsertModeJob(postgres.DataSource, "docs", settings: new CrawlSettings { SeedFromSitemap = true });
 
         var seeded = await SeedReady();
 

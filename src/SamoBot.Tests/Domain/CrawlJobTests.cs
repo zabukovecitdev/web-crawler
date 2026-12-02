@@ -33,7 +33,7 @@ public class CrawlJobTests
     [Fact]
     public void CreateStoresTheModeNameAndEverySettingOfTheRequest()
     {
-        var settings = new CrawlSettings(2, 100, true, true, RedirectScope.WwwVariant);
+        var settings = new CrawlSettings { MaxDepth = 2, MaxUrls = 100, FollowExternalLinks = true, SeedFromSitemap = true, RedirectScope = RedirectScope.WwwVariant, Result = ResultKind.Page, MaxRedirects = 2 };
         var request = new NewCrawlJob(null, ["https://a.example/p"], false, "docs", settings);
 
         var job = CrawlJob.Create(request, Now).Value;
@@ -47,7 +47,7 @@ public class CrawlJobTests
     {
         var job = CrawlJob.Create(NewCrawlJob.Custom(null, ["https://a.example/"], 3, 500, false), Now).Value;
 
-        (job.Mode, job.Settings).Should().Be(("custom", new CrawlSettings(3, 500, false, false, RedirectScope.SameHost)));
+        (job.Mode, job.Settings).Should().Be(("custom", new CrawlSettings { MaxDepth = 3, MaxUrls = 500 }));
     }
 
     [Fact]

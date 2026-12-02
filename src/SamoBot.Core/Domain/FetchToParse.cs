@@ -11,8 +11,7 @@ public sealed record FetchToParse
 
     public string? ContentType { get; init; }
     public IReadOnlyList<string> AllowedHosts { get; init; } = [];
-    public int? MaxDepth { get; init; }
-    public bool FollowExternalLinks { get; init; }
+    public CrawlSettings Settings { get; init; } = new();
 
     public ResponseHeaders ResponseHeaders { get; init; } = ResponseHeaders.None;
 }

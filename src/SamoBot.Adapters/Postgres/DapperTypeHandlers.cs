@@ -24,6 +24,7 @@ internal static class DapperTypeHandlers
             SqlMapper.AddTypeHandler(new JsonStringListHandler());
             SqlMapper.AddTypeHandler(new ResponseHeadersHandler());
             SqlMapper.AddTypeHandler(new PagePolicyHandler());
+            SqlMapper.AddTypeHandler(new CrawlSettingsHandler());
             _registered = true;
         }
     }
@@ -43,6 +44,15 @@ internal static class DapperTypeHandlers
             parameter.Value = (object?)ResponseHeadersJson.Write(value) ?? DBNull.Value;
 
         public override ResponseHeaders Parse(object value) => ResponseHeadersJson.Read(value.ToString());
+    }
+
+    private sealed class CrawlSettingsHandler : SqlMapper.TypeHandler<CrawlSettings>
+    {
+        public override void SetValue(IDbDataParameter parameter, CrawlSettings? value) =>
+            parameter.Value = JsonSerializer.Serialize(value ?? new CrawlSettings(), JsonDefaults.Options);
+
+        public override CrawlSettings Parse(object value) =>
+            JsonSerializer.Deserialize<CrawlSettings>(value.ToString() ?? "{}", JsonDefaults.Options) ?? new CrawlSettings();
     }
 
     private sealed class PagePolicyHandler : SqlMapper.TypeHandler<PagePolicy>

@@ -1,5 +1,8 @@
+using System.Text.Json;
 using Dapper;
 using Npgsql;
+using SamoBot.Core.Common;
+using SamoBot.Core.Domain;
 using SamoBot.Tests.Fakes;
 
 namespace SamoBot.Tests.Postgres;
@@ -11,28 +14,21 @@ public static class PostgresTestData
         string status = "Running",
         string allowedHosts = """["a.example"]""",
         int? maxUrls = null) =>
-        Scalar<int>(
-            dataSource,
-            """
-            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "MaxUrls", "SeedUrls")
-            VALUES (@status, @allowedHosts, @maxUrls, '[]') RETURNING "Id"
-            """,
-            new { status, allowedHosts, maxUrls });
+        InsertModeJob(dataSource, CrawlPresetOptions.Custom, allowedHosts, new CrawlSettings { MaxUrls = maxUrls }, status);
 
     public static Task<int> InsertModeJob(
         NpgsqlDataSource dataSource,
         string mode,
         string allowedHosts = """["a.example"]""",
-        bool followExternalLinks = false,
-        bool seedFromSitemap = false,
-        string redirectScope = "SameHost") =>
+        CrawlSettings? settings = null,
+        string status = "Running") =>
         Scalar<int>(
             dataSource,
             """
-            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "FollowExternalLinks", "SeedFromSitemap", "RedirectScope")
-            VALUES ('Running', @allowedHosts, '[]', @mode, @followExternalLinks, @seedFromSitemap, @redirectScope) RETURNING "Id"
+            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "Settings")
+            VALUES (@status, @allowedHosts, '[]', @mode, @json::jsonb) RETURNING "Id"
             """,
-            new { allowedHosts, mode, followExternalLinks, seedFromSitemap, redirectScope });
+            new { status, allowedHosts, mode, json = JsonSerializer.Serialize(settings ?? new CrawlSettings(), JsonDefaults.Options) });
 
     public static async Task<int> InsertUrl(
         NpgsqlDataSource dataSource,
@@ -54,6 +50,9 @@ public static class PostgresTestData
             """,
             new { host, url, status, next = nextCrawlAt ?? TestData.Now, jobId, depth });
     }
+
+    public static Task<int> SetSeed(NpgsqlDataSource dataSource, int urlId, bool isSeed = true) =>
+        Scalar<int>(dataSource, """UPDATE "DiscoveredUrls" SET "IsSeed" = @isSeed WHERE "Id" = @urlId RETURNING "Id" """, new { urlId, isSeed });
 
     public static Task<int> InsertFetch(NpgsqlDataSource dataSource, int urlId, string objectName = "obj", bool parsed = false) =>
         Scalar<int>(

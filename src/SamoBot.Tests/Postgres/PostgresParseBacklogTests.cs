@@ -49,15 +49,16 @@ public class PostgresParseBacklogTests(PostgresFixture postgres) : IAsyncLifetim
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ClaimCarriesTheExternalLinkFlagOfTheJob(bool follow)
+    public async Task ClaimCarriesTheSettingsOfTheJob(bool follow)
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "spider", followExternalLinks: follow);
+        var settings = new CrawlSettings { MaxDepth = 4, FollowExternalLinks = follow };
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "spider", settings: settings);
         var urlId = await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
         await PostgresTestData.InsertFetch(postgres.DataSource, urlId);
 
         var claimed = await Queue().Claim(10, Lease, default);
 
-        claimed.Should().ContainSingle().Which.FollowExternalLinks.Should().Be(follow);
+        claimed.Should().ContainSingle().Which.Settings.Should().Be(settings);
     }
 
     [Fact]
