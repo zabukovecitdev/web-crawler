@@ -119,7 +119,7 @@ public class PostgresNewPresetTests(PostgresFixture postgres) : IAsyncLifetime
         var job = await Started(new CrawlSettings { SeedFromSitemap = true, RedirectScope = RedirectScope.AnyHost }, "docs");
         await Walked(2);
         await Seeds.SeedReady(SitemapBatchHandler.MaxAttempts, default);
-        var sitemapUrl = (await Frontier.Claim(10, Lease, TimeSpan.FromSeconds(30), default)).First();
+        var sitemapUrl = (await Frontier.Claim(10, Lease, TimeSpan.FromSeconds(30), default))[0];
 
         await Frontier.Complete(sitemapUrl, new Redirected("https://foreign.example/").ToUpdate(sitemapUrl, TestData.Now), null, default);
 
