@@ -11,7 +11,7 @@ namespace SamoBot.Tests.Api;
 public class CrawlModesControllerTests
 {
     private static CrawlModesDto Get(CrawlPresetOptions presets, CrawlLimits limits) =>
-        new CrawlModesController(presets, limits).Get().Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<CrawlModesDto>().Subject;
+        new CrawlModesController(presets, limits).Get().Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<CrawlModesDto>().Subject;
 
     [Fact]
     public void GetListsTheLimitsOfTheServer()

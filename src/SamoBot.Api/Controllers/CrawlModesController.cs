@@ -11,5 +11,5 @@ namespace SamoBot.Api.Controllers;
 public sealed class CrawlModesController(CrawlPresetOptions presets, CrawlLimits limits) : ControllerBase
 {
     [HttpGet]
-    public IActionResult Get() => Ok(CrawlModesDto.From(presets, limits));
+    public ActionResult<CrawlModesDto> Get() => Ok(CrawlModesDto.From(presets, limits));
 }

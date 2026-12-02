@@ -63,5 +63,5 @@ public static class CrawlRequestMapper
         }
     }
 
-    private static IError Problem(string field, string message) => new Error(message).WithMetadata(FieldKey, field);
+    private static Error Problem(string field, string message) => new Error(message).WithMetadata(FieldKey, field);
 }
