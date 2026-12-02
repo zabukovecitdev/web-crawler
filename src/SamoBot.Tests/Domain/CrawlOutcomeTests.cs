@@ -61,13 +61,13 @@ public class CrawlOutcomeTests
         update.NewUrl.Should().BeNull();
     }
 
-    private static ClaimedUrl SeedOn(string host, CrawlMode mode = CrawlMode.Site) =>
-        Url() with { Host = host, Url = $"https://{host}/", Depth = 0, Mode = mode };
+    private static ClaimedUrl SeedOn(string host, RedirectScope scope = RedirectScope.WwwVariant) =>
+        Url() with { Host = host, Url = $"https://{host}/", Depth = 0, RedirectScope = scope };
 
     [Theory]
     [InlineData("example.com", "https://www.example.com/", "www.example.com")]
     [InlineData("www.example.com", "https://example.com/", "example.com")]
-    public void ARedirectOfASiteSeedToTheWwwVariantOfItsHostNamesTheHostToAllow(string host, string target, string expected)
+    public void ARedirectWithTheWwwVariantScopeToTheWwwVariantOfItsHostNamesTheHostToAllow(string host, string target, string expected)
     {
         var update = new Redirected(target).ToUpdate(SeedOn(host), Now);
 
@@ -78,7 +78,7 @@ public class CrawlOutcomeTests
     [InlineData("example.com", "https://other.example/")]
     [InlineData("example.com", "https://www.other.example/")]
     [InlineData("example.com", "https://example.com/en")]
-    public void ARedirectOfASiteSeedAnywhereElseNamesNoHostToAllow(string host, string target)
+    public void ARedirectWithTheWwwVariantScopeAnywhereElseNamesNoHostToAllow(string host, string target)
     {
         var update = new Redirected(target).ToUpdate(SeedOn(host), Now);
 
@@ -94,17 +94,17 @@ public class CrawlOutcomeTests
     }
 
     [Fact]
-    public void ARedirectOfAPageSeedNamesTheHostItGoesToWhateverItIs()
+    public void ARedirectWithTheAnyHostScopeNamesTheHostItGoesToWhateverItIs()
     {
-        var update = new Redirected("https://other.example/").ToUpdate(SeedOn("example.com", CrawlMode.Page), Now);
+        var update = new Redirected("https://other.example/").ToUpdate(SeedOn("example.com", RedirectScope.AnyHost), Now);
 
         update.AllowedHost.Should().Be("other.example");
     }
 
     [Fact]
-    public void ARedirectOfASpiderSeedNamesNoHostToAllow()
+    public void ARedirectWithTheSameHostScopeNamesNoHostToAllow()
     {
-        var update = new Redirected("https://www.example.com/").ToUpdate(SeedOn("example.com", CrawlMode.Spider), Now);
+        var update = new Redirected("https://www.example.com/").ToUpdate(SeedOn("example.com", RedirectScope.SameHost), Now);
 
         update.AllowedHost.Should().BeNull();
     }

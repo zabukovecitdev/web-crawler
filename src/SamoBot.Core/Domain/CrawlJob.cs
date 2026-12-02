@@ -14,10 +14,14 @@ public sealed class CrawlJob
     public bool UseJsRendering { get; init; }
     public CrawlMode Mode { get; init; } = CrawlMode.Spider;
     public bool FollowExternalLinks { get; init; }
+    public bool SeedFromSitemap { get; init; }
+    public RedirectScope RedirectScope { get; init; } = RedirectScope.SameHost;
     public Guid Token { get; init; }
     public DateTimeOffset? SitemapSeededAt { get; init; }
     public int? SitemapUrlCount { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
+
+    public CrawlSettings Settings => new(MaxDepth, MaxUrls, FollowExternalLinks, SeedFromSitemap, RedirectScope);
 
     public CrawlJobStatus Status { get; private set; } = CrawlJobStatus.Pending;
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -39,11 +43,13 @@ public sealed class CrawlJob
             OwnerUserId = request.OwnerUserId,
             SeedUrls = seeds,
             AllowedHosts = hosts,
-            MaxDepth = scope.MaxDepth,
-            MaxUrls = scope.MaxUrls,
+            MaxDepth = scope.Settings.MaxDepth,
+            MaxUrls = scope.Settings.MaxUrls,
             UseJsRendering = request.UseJsRendering,
             Mode = scope.Mode,
-            FollowExternalLinks = scope.FollowExternalLinks,
+            FollowExternalLinks = scope.Settings.FollowExternalLinks,
+            SeedFromSitemap = scope.Settings.SeedFromSitemap,
+            RedirectScope = scope.Settings.RedirectScope,
             Token = Guid.NewGuid(),
             CreatedAt = now,
             UpdatedAt = now

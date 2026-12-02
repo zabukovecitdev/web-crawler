@@ -21,9 +21,10 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
 
     private PostgresUrlFrontier Frontier() => new(postgres.DataSource, _time);
 
-    private async Task<ClaimedUrl> ClaimOneOf(string mode, string url, string allowedHosts)
+    private async Task<ClaimedUrl> ClaimOneOf(string url, string allowedHosts, bool seedFromSitemap, string redirectScope)
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, mode, allowedHosts);
+        var job = await PostgresTestData.InsertModeJob(
+            postgres.DataSource, "Site", allowedHosts, seedFromSitemap: seedFromSitemap, redirectScope: redirectScope);
         await PostgresTestData.InsertUrl(postgres.DataSource, job, url);
         return (await Frontier().Claim(1, Lease, Hold, default)).Single();
     }
@@ -39,18 +40,21 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
         ResponseTimeMs = 42
     };
 
-    [Fact]
-    public async Task ClaimCarriesTheModeOfTheJob()
+    [Theory]
+    [InlineData("SameHost", RedirectScope.SameHost)]
+    [InlineData("WwwVariant", RedirectScope.WwwVariant)]
+    [InlineData("AnyHost", RedirectScope.AnyHost)]
+    public async Task ClaimCarriesTheRedirectScopeOfTheJob(string stored, RedirectScope expected)
     {
-        var url = await ClaimOneOf("Site", "https://a.example/", """["a.example"]""");
+        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", false, stored);
 
-        url.Mode.Should().Be(CrawlMode.Site);
+        url.RedirectScope.Should().Be(expected);
     }
 
     [Fact]
-    public async Task ASiteSeedThatRedirectsToItsWwwVariantAllowsItRequestsItsSitemapsAndReopensSeeding()
+    public async Task ASeedThatRedirectsToItsWwwVariantAllowsItRequestsItsSitemapsAndReopensSeeding()
     {
-        var url = await ClaimOneOf("Site", "https://a.example/", """["a.example"]""");
+        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", true, "WwwVariant");
         await PostgresTestData.Scalar<int>(
             postgres.DataSource, """UPDATE "CrawlJobs" SET "SitemapSeededAt" = @now WHERE "Id" = @id RETURNING 1""", new { now = TestData.Now, id = url.CrawlJobId });
 
@@ -62,5 +66,17 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
         var requests = await PostgresTestData.Scalar<long>(
             postgres.DataSource, """SELECT count(*) FROM "SitemapRequests" WHERE "Host" = 'www.a.example' AND "CompletedAt" IS NULL""");
         requests.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AWwwVariantRedirectOfAJobThatDoesNotSeedFromTheSitemapRequestsNoSitemap()
+    {
+        var url = await ClaimOneOf("https://a.example/", """["a.example"]""", false, "WwwVariant");
+
+        await Frontier().Complete(url, new Redirected("https://www.a.example/").ToUpdate(url, TestData.Now), Fetch(), default);
+
+        (await AllowedHostsOf(url.CrawlJobId)).Should().Contain("www.a.example");
+        var requests = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "SitemapRequests" WHERE "Host" = 'www.a.example'""");
+        requests.Should().Be(0);
     }
 }

@@ -10,7 +10,7 @@ public class CrawlModeRulesTests
     {
         var scope = CrawlModeRules.For(CrawlMode.Page, 7, 900);
 
-        scope.Should().Be(new CrawlScope(CrawlMode.Page, 0, 6, false));
+        scope.Should().Be(new CrawlScope(CrawlMode.Page, new CrawlSettings(0, 6, false, false, RedirectScope.AnyHost)));
     }
 
     [Fact]
@@ -18,7 +18,7 @@ public class CrawlModeRulesTests
     {
         var scope = CrawlModeRules.For(CrawlMode.Site, 7, 50_000);
 
-        scope.Should().Be(new CrawlScope(CrawlMode.Site, null, 50_000, false));
+        scope.Should().Be(new CrawlScope(CrawlMode.Site, new CrawlSettings(null, 50_000, false, true, RedirectScope.WwwVariant)));
     }
 
     [Fact]
@@ -26,7 +26,7 @@ public class CrawlModeRulesTests
     {
         var scope = CrawlModeRules.For(CrawlMode.Spider, 3, 500);
 
-        scope.Should().Be(new CrawlScope(CrawlMode.Spider, 3, 500, true));
+        scope.Should().Be(new CrawlScope(CrawlMode.Spider, new CrawlSettings(3, 500, true, false, RedirectScope.SameHost)));
     }
 
     [Fact]
@@ -34,6 +34,6 @@ public class CrawlModeRulesTests
     {
         var scope = CrawlModeRules.For(null, 2, 10);
 
-        scope.Should().Be(new CrawlScope(CrawlMode.Spider, 2, 10, false));
+        scope.Should().Be(new CrawlScope(CrawlMode.Spider, new CrawlSettings(2, 10, false, false, RedirectScope.SameHost)));
     }
 }

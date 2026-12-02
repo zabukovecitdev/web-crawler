@@ -37,8 +37,19 @@ public class CrawlJobTests
 
         var job = CrawlJob.Create(request, Now).Value;
 
-        (job.Mode, job.MaxDepth, job.MaxUrls, job.FollowExternalLinks).Should().Be((CrawlMode.Page, 0, CrawlModeRules.PageMaxUrls, false));
+        job.Mode.Should().Be(CrawlMode.Page);
+        job.Settings.Should().Be(new CrawlSettings(0, CrawlModeRules.PageMaxUrls, false, false, RedirectScope.AnyHost));
         job.AllowedHosts.Should().Equal("a.example");
+    }
+
+    [Fact]
+    public void CreateOfASiteJobSeedsFromTheSitemapAndAllowsTheWwwVariantOfItsHost()
+    {
+        var request = new NewCrawlJob(null, ["https://a.example/"], null, 900, false, CrawlMode.Site);
+
+        var job = CrawlJob.Create(request, Now).Value;
+
+        job.Settings.Should().Be(new CrawlSettings(null, 900, false, true, RedirectScope.WwwVariant));
     }
 
     [Fact]
@@ -48,7 +59,8 @@ public class CrawlJobTests
 
         var job = CrawlJob.Create(request, Now).Value;
 
-        (job.Mode, job.MaxDepth, job.MaxUrls, job.FollowExternalLinks).Should().Be((CrawlMode.Spider, 3, 500, true));
+        job.Mode.Should().Be(CrawlMode.Spider);
+        job.Settings.Should().Be(new CrawlSettings(3, 500, true, false, RedirectScope.SameHost));
         job.AllowedHosts.Should().Equal("a.example");
     }
 
@@ -57,7 +69,7 @@ public class CrawlJobTests
     {
         var job = CrawlJob.Create(new NewCrawlJob(null, ["https://a.example/"], 3, 500, false), Now).Value;
 
-        (job.Mode, job.FollowExternalLinks).Should().Be((CrawlMode.Spider, false));
+        (job.Mode, job.Settings).Should().Be((CrawlMode.Spider, new CrawlSettings(3, 500, false, false, RedirectScope.SameHost)));
     }
 
     [Fact]

@@ -54,10 +54,10 @@ public sealed record Redirected(string TargetUrl) : CrawlOutcome
             return null;
         }
 
-        return url.Mode switch
+        return url.RedirectScope switch
         {
-            CrawlMode.Page => target.Host,
-            CrawlMode.Site when IsWwwVariant(url.Host, target.Host) => target.Host,
+            RedirectScope.AnyHost => target.Host,
+            RedirectScope.WwwVariant when IsWwwVariant(url.Host, target.Host) => target.Host,
             _ => null
         };
     }

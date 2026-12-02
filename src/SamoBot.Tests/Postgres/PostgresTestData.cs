@@ -23,14 +23,16 @@ public static class PostgresTestData
         NpgsqlDataSource dataSource,
         string mode,
         string allowedHosts = """["a.example"]""",
-        bool followExternalLinks = false) =>
+        bool followExternalLinks = false,
+        bool seedFromSitemap = false,
+        string redirectScope = "SameHost") =>
         Scalar<int>(
             dataSource,
             """
-            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "FollowExternalLinks")
-            VALUES ('Running', @allowedHosts, '[]', @mode, @followExternalLinks) RETURNING "Id"
+            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "FollowExternalLinks", "SeedFromSitemap", "RedirectScope")
+            VALUES ('Running', @allowedHosts, '[]', @mode, @followExternalLinks, @seedFromSitemap, @redirectScope) RETURNING "Id"
             """,
-            new { allowedHosts, mode, followExternalLinks });
+            new { allowedHosts, mode, followExternalLinks, seedFromSitemap, redirectScope });
 
     public static async Task<int> InsertUrl(
         NpgsqlDataSource dataSource,

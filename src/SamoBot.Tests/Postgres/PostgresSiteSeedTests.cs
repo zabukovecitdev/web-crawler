@@ -46,7 +46,7 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     private Task<int> SiteJob(string allowedHosts = """["a.example"]""") =>
-        PostgresTestData.InsertModeJob(postgres.DataSource, "Site", allowedHosts);
+        PostgresTestData.InsertModeJob(postgres.DataSource, "Site", allowedHosts, seedFromSitemap: true, redirectScope: "WwwVariant");
 
     private Task<IReadOnlyList<SiteSeeded>> SeedReady() => Seeds.SeedReady(SitemapBatchHandler.MaxAttempts, default);
 
@@ -123,6 +123,27 @@ public class PostgresSiteSeedTests(PostgresFixture postgres) : IAsyncLifetime
         seeded.Select(s => s.CrawlJobId).Should().Equal(first, second);
         again.Should().BeEmpty();
         (await Discovered(spider)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SeedReadyReadsTheSeedSettingAndNotTheModeName()
+    {
+        await Walked(2);
+        var named = await PostgresTestData.InsertModeJob(postgres.DataSource, "Site");
+        var other = await PostgresTestData.InsertModeJob(postgres.DataSource, "docs", seedFromSitemap: true);
+
+        var seeded = await SeedReady();
+
+        seeded.Should().Equal(new SiteSeeded(other, 2));
+        (await Discovered(named)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AJobThatDoesNotSeedFromTheSitemapCompletesWithoutBeingSeeded()
+    {
+        var jobId = await PostgresTestData.InsertModeJob(postgres.DataSource, "Site");
+
+        (await Finished()).Should().Equal(jobId);
     }
 
     [Fact]

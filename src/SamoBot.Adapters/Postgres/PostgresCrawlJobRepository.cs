@@ -11,7 +11,7 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
 {
     private const string Columns = """
         "Id", "OwnerUserId", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-        "Mode", "FollowExternalLinks", "Token", "SitemapSeededAt", "SitemapUrlCount",
+        "Mode", "FollowExternalLinks", "SeedFromSitemap", "RedirectScope", "Token", "SitemapSeededAt", "SitemapUrlCount",
         "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
         """;
 
@@ -24,10 +24,10 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
     private const string InsertSql = $"""
         INSERT INTO "{TableNames.CrawlJobs}"
             ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-             "Mode", "FollowExternalLinks", "Token", "CreatedAt", "UpdatedAt")
+             "Mode", "FollowExternalLinks", "SeedFromSitemap", "RedirectScope", "Token", "CreatedAt", "UpdatedAt")
         VALUES
             (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @MaxDepth, @MaxUrls, @UseJsRendering,
-             @Mode, @FollowExternalLinks, @Token, @CreatedAt, @UpdatedAt)
+             @Mode, @FollowExternalLinks, @SeedFromSitemap, @RedirectScope, @Token, @CreatedAt, @UpdatedAt)
         RETURNING "Id"
         """;
 
@@ -41,7 +41,7 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         UPDATE "{TableNames.CrawlJobs}" j
         SET "Status" = 'Completed', "CompletedAt" = @Now, "UpdatedAt" = @Now
         WHERE j."Status" = 'Running'
-          AND (j."Mode" <> 'Site' OR j."SitemapSeededAt" IS NOT NULL)
+          AND (j."SeedFromSitemap" = false OR j."SitemapSeededAt" IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM "{TableNames.DiscoveredUrls}" u
               WHERE u."CrawlJobId" = j."Id"
@@ -106,6 +106,8 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         job.UseJsRendering,
         Mode = job.Mode.ToString(),
         job.FollowExternalLinks,
+        job.SeedFromSitemap,
+        RedirectScope = job.RedirectScope.ToString(),
         job.Token,
         job.CreatedAt,
         job.UpdatedAt,

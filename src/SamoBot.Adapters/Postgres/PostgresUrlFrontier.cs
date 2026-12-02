@@ -39,7 +39,7 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         WHERE p."Id" = u."Id" AND j."Id" = u."CrawlJobId"
           AND (u."Status" = 'Idle' OR (u."Status" = 'InFlight' AND u."LeaseUntil" < @Now))
         RETURNING u."Id", u."CrawlJobId", u."Host", u."Url", u."NormalizedUrl", u."Depth", u."FailCount",
-                  u."UseJsRendering", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."Mode"
+                  u."UseJsRendering", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."RedirectScope"
         """;
 
     private const string InsertFetchSql = $"""
@@ -82,10 +82,10 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
             UPDATE "{TableNames.CrawlJobs}"
             SET "AllowedHosts" = ("AllowedHosts"::jsonb || to_jsonb(@Host::text))::text, "SitemapSeededAt" = NULL
             WHERE "Id" = @JobId AND NOT jsonb_exists("AllowedHosts"::jsonb, @Host)
-            RETURNING "Mode"
+            RETURNING "SeedFromSitemap"
         )
         INSERT INTO "{TableNames.SitemapRequests}" ("Host", "RequestedAt")
-        SELECT @Host, @Now FROM allowed WHERE "Mode" = 'Site'
+        SELECT @Host, @Now FROM allowed WHERE "SeedFromSitemap"
         ON CONFLICT ("Host") DO NOTHING
         """;
 

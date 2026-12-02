@@ -11,7 +11,7 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
 
     private const string ReadyJobsSql = $"""
         SELECT j."Id" FROM "{TableNames.CrawlJobs}" j
-        WHERE j."Status" = 'Running' AND j."Mode" = 'Site' AND j."SitemapSeededAt" IS NULL
+        WHERE j."Status" = 'Running' AND j."SeedFromSitemap" AND j."SitemapSeededAt" IS NULL
           AND NOT EXISTS (
               SELECT 1 FROM jsonb_array_elements_text(j."AllowedHosts"::jsonb) AS h(host)
               WHERE NOT EXISTS (

@@ -104,7 +104,7 @@ public class BlockedAddressTests
     {
         var stub = new StubHttpHandler(_ => throw new HttpRequestException("connect", new BlockedAddressException("10.0.0.1")));
         var fetcher = new HttpFetcher(new HttpClient(stub), Options.Create(new ChromeRenderingOptions()), Options.Create(new CrawlerNetworkOptions()), TestDirectives.Headers, _time);
-        var url = TestData.Url("http://10.0.0.1/admin") with { Depth = 2, Mode = CrawlMode.Spider };
+        var url = TestData.Url("http://10.0.0.1/admin") with { Depth = 2 };
 
         await Handler(fetcher, OpenRobots()).Handle(url, default);
 

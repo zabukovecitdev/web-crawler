@@ -50,6 +50,18 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
     }
 
     [Fact]
+    public async Task InsertRoundTripsTheSitemapSeedingAndTheRedirectScope()
+    {
+        var created = CrawlJob.Create(
+            new NewCrawlJob(null, ["https://a.example/"], null, 900, false, CrawlMode.Site), TestData.Now).Value;
+
+        var id = await Repository().Insert(created, default);
+
+        var job = (await Repository().Find(id, default))!;
+        job.Settings.Should().Be(new CrawlSettings(null, 900, false, true, RedirectScope.WwwVariant));
+    }
+
+    [Fact]
     public async Task FindByTokenReturnsTheJobOfThatToken()
     {
         var other = await Repository().Insert(NewJob(), default);

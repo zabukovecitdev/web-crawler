@@ -13,13 +13,13 @@ public class SiteSeederTests
 
     private SiteSeeder Seeder => new(_sitemaps, _seeds, _events);
 
-    private static CrawlJob Job(CrawlMode mode, DateTimeOffset? seededAt = null) =>
-        new() { Id = 7, Mode = mode, AllowedHosts = ["a.example", "www.a.example"], SitemapSeededAt = seededAt };
+    private static CrawlJob Job(bool seedFromSitemap, DateTimeOffset? seededAt = null) =>
+        new() { Id = 7, SeedFromSitemap = seedFromSitemap, AllowedHosts = ["a.example", "www.a.example"], SitemapSeededAt = seededAt };
 
     [Fact]
     public async Task BeginRequestsAWalkForEveryAllowedHostAndNeverSeedsInTheRequest()
     {
-        await Seeder.Begin(Job(CrawlMode.Site), default);
+        await Seeder.Begin(Job(true), default);
 
         _sitemaps.Requested.Should().Equal("a.example", "www.a.example");
         _seeds.Calls.Should().Be(0);
@@ -31,19 +31,18 @@ public class SiteSeederTests
     {
         _sitemaps.Fresh = true;
 
-        await Seeder.Begin(Job(CrawlMode.Site), default);
+        await Seeder.Begin(Job(true), default);
 
         _seeds.Calls.Should().Be(0);
         _events.Published.Should().BeEmpty();
     }
 
     [Theory]
-    [InlineData(CrawlMode.Page, false)]
-    [InlineData(CrawlMode.Spider, false)]
-    [InlineData(CrawlMode.Site, true)]
-    public async Task BeginIgnoresJobsThatAreNotUnseededSiteJobs(CrawlMode mode, bool seeded)
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task BeginIgnoresJobsThatDoNotSeedFromTheSitemapOrAreSeededAlready(bool seedFromSitemap, bool seeded)
     {
-        await Seeder.Begin(Job(mode, seeded ? TestData.Now : null), default);
+        await Seeder.Begin(Job(seedFromSitemap, seeded ? TestData.Now : null), default);
 
         _sitemaps.Requested.Should().BeEmpty();
     }

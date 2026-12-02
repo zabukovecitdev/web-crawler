@@ -80,7 +80,7 @@ public class CrawlJobServiceTests
     [Fact]
     public async Task StartOfASiteJobRequestsASitemapWalkForItsHost()
     {
-        _jobs.Add(new CrawlJob { Id = 5, Mode = CrawlMode.Site, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
+        _jobs.Add(new CrawlJob { Id = 5, SeedFromSitemap = true, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
 
         await _service.Start(5, default);
 
@@ -91,7 +91,7 @@ public class CrawlJobServiceTests
     public async Task StartOfASiteJobWithFreshSitemapsStillSeedsNothingInTheRequest()
     {
         _sitemaps.Fresh = true;
-        _jobs.Add(new CrawlJob { Id = 5, Mode = CrawlMode.Site, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
+        _jobs.Add(new CrawlJob { Id = 5, SeedFromSitemap = true, SeedUrls = ["https://a.example/"], AllowedHosts = ["a.example"] });
 
         await _service.Start(5, default);
 
