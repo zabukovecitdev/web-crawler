@@ -14,6 +14,7 @@ namespace SamoBot.Api.Controllers;
 public sealed class CrawlStatusController(ICrawlJobRepository jobs, IJobLinkReader links) : ControllerBase
 {
     private const string RetryAfterSeconds = "2";
+    private const string PagesName = "Pages";
 
     [HttpGet("{token:guid}")]
     public async Task<IActionResult> Get(Guid token, CancellationToken ct = default)
@@ -32,6 +33,17 @@ public sealed class CrawlStatusController(ICrawlJobRepository jobs, IJobLinkRead
             Response.Headers[HeaderNames.RetryAfter] = RetryAfterSeconds;
         }
 
-        return Ok(CrawlStatusDto.From(job, status, summaries.GetValueOrDefault(job.Id) ?? JobLinkSummary.Empty, pageLink));
+        var result = ResultOf(job, status, pageLink);
+        return Ok(CrawlStatusDto.From(job, status, summaries.GetValueOrDefault(job.Id) ?? JobLinkSummary.Empty, result));
     }
+
+    private CrawlResultDto? ResultOf(CrawlJob job, CrawlStatus status, JobLinkFacts? pageLink)
+    {
+        var done = job.Settings.Result == ResultKind.Page && status.Word == CrawlStatusService.Completed;
+        return done && pageLink is not null
+            ? CrawlResultDto.From(pageLink, PageUrl(nameof(PagesController.GetMarkdown), pageLink.Id), PageUrl(nameof(PagesController.GetContent), pageLink.Id))
+            : null;
+    }
+
+    private string PageUrl(string action, int id) => Url.Action(action, PagesName, new { id }) ?? string.Empty;
 }

@@ -13,29 +13,37 @@ namespace SamoBot.Api.Controllers;
 [Authorize]
 public sealed class CrawlsController(
     CrawlJobService service,
-    CrawlPresets presets) : ControllerBase
+    CrawlPresetOptions presets,
+    CrawlLimits limits) : ControllerBase
 {
+    private const string StatusController = "CrawlStatus";
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCrawlRequest request, CancellationToken ct = default)
     {
         var owner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var input = CrawlRequestMapper.ToNewJob(request, owner, presets);
-        var created = input.IsFailed ? input.ToResult<CrawlJob>() : await service.CreateAndStart(input.Value, ct);
-        if (created.IsFailed)
+        var input = CrawlRequestMapper.ToNewJob(request, owner, presets, limits);
+        if (input.IsFailed)
         {
-            return Invalid(created.Errors);
+            return Invalid(input.Errors);
         }
 
-        var job = created.Value;
-        var statusUrl = $"/api/v1/crawls/{job.Token}";
-        var status = CrawlStatusService.Describe(job, null, CrawlStatusService.SeedingOf(job)).Word;
-        return Accepted(statusUrl, new CrawlStartedDto(job.Token, job.Id, job.Mode, status, statusUrl));
+        var created = await service.CreateAndStart(input.Value, ct);
+        return created.IsFailed ? JobActionResults.Failed(created.Errors) : Started(created.Value);
+    }
+
+    private AcceptedAtActionResult Started(CrawlJob job)
+    {
+        var route = new { token = job.Token };
+        var statusUrl = Url.Action(nameof(CrawlStatusController.Get), StatusController, route) ?? string.Empty;
+        var word = CrawlStatusService.Describe(job, null, CrawlStatusService.SeedingOf(job)).Word;
+        return AcceptedAtAction(nameof(CrawlStatusController.Get), StatusController, route, new CrawlStartedDto(job.Token, job.Id, job.Mode, word, statusUrl));
     }
 
     private BadRequestObjectResult Invalid(IEnumerable<IError> errors)
     {
         var byField = errors
-            .GroupBy(error => error.Metadata.TryGetValue(CrawlRequestMapper.FieldKey, out var field) ? (string)field : "url", error => error.Message)
+            .GroupBy(error => (string)error.Metadata[CrawlRequestMapper.FieldKey], error => error.Message)
             .ToDictionary(group => group.Key, group => group.ToArray());
         return BadRequest(new ValidationProblemDetails(byField));
     }

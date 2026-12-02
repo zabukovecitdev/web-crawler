@@ -13,6 +13,8 @@ namespace SamoBot.Tests.Api;
 
 public class CrawlsControllerTests
 {
+    private const string StatusPath = "/CrawlStatus/Get/";
+
     private readonly FakeCrawlJobRepository _jobs = new();
     private readonly FakeJobLinkReader _links = new();
     private readonly FakeUrlFrontier _frontier = new();
@@ -21,15 +23,18 @@ public class CrawlsControllerTests
 
     public CrawlsControllerTests()
     {
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), new CrawlPresets { MaxUrlsPerJob = 777 });
-        _controller = new CrawlsController(service, new CrawlPresets { MaxUrlsPerJob = 777 })
-        {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
-        };
-        _status = new CrawlStatusController(_jobs, _links)
-        {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
-        };
+        var limits = new CrawlLimits { MaxUrlsPerJob = 777 };
+        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), limits);
+        _controller = new CrawlsController(service, TestPresets.Fresh(), limits);
+        _status = new CrawlStatusController(_jobs, _links);
+        Wire(_controller);
+        Wire(_status);
+    }
+
+    private static void Wire(ControllerBase controller)
+    {
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        controller.Url = new FakeUrlHelper(controller.ControllerContext);
     }
 
     private static CreateCrawlRequest Request(string mode, string url = "https://a.example/", int? linkLimit = null, int? maxDepth = null) =>
@@ -37,78 +42,56 @@ public class CrawlsControllerTests
 
     private CrawlJob AddJob(string mode, CrawlJobStatus status, int? maxUrls = null)
     {
-        var request = TestPresets.Job(mode);
-        var settings = request.Settings with { MaxUrls = maxUrls ?? request.Settings.MaxUrls };
-        var job = CrawlJob.Create(request with { Settings = settings }, TestData.Now).Value;
-        var stored = new CrawlJob
-        {
-            Id = 5,
-            Token = job.Token,
-            Mode = job.Mode,
-            SeedUrls = job.SeedUrls,
-            AllowedHosts = job.AllowedHosts,
-            MaxDepth = job.MaxDepth,
-            MaxUrls = job.MaxUrls,
-            FollowExternalLinks = job.FollowExternalLinks,
-            SeedFromSitemap = job.SeedFromSitemap,
-            RedirectScope = job.RedirectScope,
-            CreatedAt = TestData.Now
-        };
-        if (status == CrawlJobStatus.Running)
-        {
-            stored.Start(TestData.Now);
-        }
-
-        if (status == CrawlJobStatus.Completed)
-        {
-            stored.Complete(TestData.Now);
-        }
-
-        _jobs.Add(stored);
-        return stored;
+        var settings = TestPresets.Settings(mode) with { MaxUrls = maxUrls ?? TestPresets.Settings(mode).MaxUrls };
+        var job = TestJobs.From(settings, status, mode);
+        _jobs.Add(job);
+        return job;
     }
 
-    private async Task<(CrawlStatusDto Body, int Status)> Status(CrawlJob job)
+    private async Task<CrawlStatusDto> Status(CrawlJob job)
     {
         var result = await _status.Get(job.Token);
-        var ok = result.Should().BeOfType<OkObjectResult>().Subject;
-        return (ok.Value.Should().BeOfType<CrawlStatusDto>().Subject, ok.StatusCode ?? 200);
+        return result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<CrawlStatusDto>().Subject;
     }
+
+    private static ValidationProblemDetails Problem(IActionResult result) =>
+        result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
 
     [Fact]
     public async Task CreateOfASiteCrawlReportsItAsDiscoveringUntilItsSitemapsAreSeeded()
     {
         var result = await _controller.Create(Request("site"));
 
-        var body = result.Should().BeOfType<AcceptedResult>().Subject.Value.Should().BeOfType<CrawlStartedDto>().Subject;
+        var body = result.Should().BeOfType<AcceptedAtActionResult>().Which.Value.Should().BeOfType<CrawlStartedDto>().Subject;
         (body.Mode, body.Status).Should().Be(("site", "discovering"));
     }
 
     [Fact]
-    public async Task CreateReturns202WithTheTokenAndTheLocation()
+    public async Task CreateReturns202WithTheTokenAndTheLocationOfTheStatusAction()
     {
         var result = await _controller.Create(Request("page"));
 
-        var accepted = result.Should().BeOfType<AcceptedResult>().Subject;
+        var accepted = result.Should().BeOfType<AcceptedAtActionResult>().Subject;
         var body = accepted.Value.Should().BeOfType<CrawlStartedDto>().Subject;
         (body.Mode, body.Status).Should().Be(("page", "running"));
         body.Token.Should().NotBeEmpty();
-        body.StatusUrl.Should().Be($"/api/v1/crawls/{body.Token}");
-        accepted.Location.Should().Be(body.StatusUrl);
+        body.StatusUrl.Should().Be($"{StatusPath}{body.Token}");
+        (accepted.ActionName, accepted.ControllerName).Should().Be(("Get", "CrawlStatus"));
         _frontier.AddedSeeds.Should().NotBeEmpty();
     }
 
     [Theory]
-    [InlineData("page", null, 6, false)]
+    [InlineData("page", null, 777, false)]
     [InlineData("site", null, 777, false)]
     [InlineData("spider", null, 500, true)]
     [InlineData("spider", 20, 20, true)]
-    public async Task CreateStoresTheSettingsOfThePreset(string mode, int? linkLimit, int? maxUrls, bool external)
+    [InlineData("spider", 5_000, 777, true)]
+    public async Task CreateStoresTheSettingsOfThePresetAndCapsTheUrlLimit(string mode, int? linkLimit, int maxUrls, bool external)
     {
         await _controller.Create(Request(mode, linkLimit: linkLimit));
 
         var job = _jobs.Saved.Should().ContainSingle().Subject;
-        (job.Mode, job.MaxUrls, job.FollowExternalLinks).Should().Be((mode, maxUrls, external));
+        (job.Mode, job.Settings.MaxUrls, job.Settings.FollowExternalLinks).Should().Be((mode, maxUrls, external));
     }
 
     [Fact]
@@ -117,7 +100,7 @@ public class CrawlsControllerTests
         await _controller.Create(Request("site", maxDepth: 2));
 
         var job = _jobs.Saved.Should().ContainSingle().Subject;
-        (job.Mode, job.MaxDepth, job.SeedFromSitemap).Should().Be(("site", 2, true));
+        (job.Mode, job.Settings.MaxDepth, job.Settings.SeedFromSitemap).Should().Be(("site", 2, true));
     }
 
     [Theory]
@@ -128,8 +111,7 @@ public class CrawlsControllerTests
     {
         var result = await _controller.Create(Request(mode, url));
 
-        var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
-        problem.Errors.Keys.Should().Equal(field);
+        Problem(result).Errors.Keys.Should().Equal(field);
     }
 
     [Theory]
@@ -139,9 +121,38 @@ public class CrawlsControllerTests
     {
         var result = await _controller.Create(Request(mode, linkLimit: linkLimit));
 
-        var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
-        problem.Errors.Keys.Should().Equal("linkLimit");
+        Problem(result).Errors.Keys.Should().Equal("linkLimit");
         _frontier.AddedSeeds.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateReturnsEveryProblemOfTheRequestInOneAnswer()
+    {
+        var result = await _controller.Create(Request("page", "http://localhost/", linkLimit: 5, maxDepth: 99));
+
+        Problem(result).Errors.Keys.Should().BeEquivalentTo("url", "linkLimit", "maxDepth");
+    }
+
+    [Fact]
+    public async Task CreateReturns400ForAnOverrideOfALockedSettingAndNamesTheField()
+    {
+        var result = await _controller.Create(Request("page", linkLimit: 5));
+
+        var errors = Problem(result).Errors;
+        errors.Keys.Should().Equal("linkLimit");
+        errors["linkLimit"].Should().ContainSingle().Which.Should().Contain("cannot be changed in the page mode");
+        _jobs.Saved.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateCancelsTheJobItInsertedWhenStartingFails()
+    {
+        _frontier.AddSeedsFails = true;
+
+        var act = () => _controller.Create(Request("spider"));
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        _jobs.Saved.Should().ContainSingle().Which.Status.Should().Be(CrawlJobStatus.Cancelled);
     }
 
     [Fact]
@@ -153,10 +164,20 @@ public class CrawlsControllerTests
     {
         var job = AddJob("spider", CrawlJobStatus.Running, maxUrls: 500);
 
-        var (body, _) = await Status(job);
+        var body = await Status(job);
 
         (body.Status, body.Done, body.Limit, body.Mode, body.JobId).Should().Be(("running", false, 500, "spider", 5));
         _status.Response.Headers.RetryAfter.ToString().Should().Be("2");
+    }
+
+    [Fact]
+    public async Task GetCarriesTheSettingsOfTheJobAsStringsAndNumbers()
+    {
+        var job = AddJob("site", CrawlJobStatus.Running);
+
+        var body = await Status(job);
+
+        body.Settings.Should().Be(new CrawlSettingsDto(null, null, 5, false, true, "wwwvariant", "progress"));
     }
 
     [Fact]
@@ -164,19 +185,15 @@ public class CrawlsControllerTests
     {
         var job = AddJob("site", CrawlJobStatus.Running, maxUrls: 50_000);
 
-        var (body, _) = await Status(job);
-
-        body.Limit.Should().Be(50_000);
+        (await Status(job)).Limit.Should().Be(50_000);
     }
 
     [Fact]
-    public async Task GetOfAJobThatShowsAPageResultHidesItsRedirectBudgetAsTheLimit()
+    public async Task GetOfAJobThatShowsAPageResultHasNoLimit()
     {
-        var job = AddJob("page", CrawlJobStatus.Running);
+        var job = AddJob("page", CrawlJobStatus.Running, maxUrls: 50_000);
 
-        var (body, _) = await Status(job);
-
-        body.Limit.Should().BeNull();
+        (await Status(job)).Limit.Should().BeNull();
     }
 
     [Fact]
@@ -184,21 +201,23 @@ public class CrawlsControllerTests
     {
         var job = AddJob("site", CrawlJobStatus.Completed);
 
-        var (body, _) = await Status(job);
+        var body = await Status(job);
 
         (body.Status, body.Done, body.Limit, body.Sitemap, body.Result).Should().Be(("completed", true, (int?)null, (CrawlSitemapDto?)null, (CrawlResultDto?)null));
         _status.Response.Headers.ContainsKey("Retry-After").Should().BeFalse();
     }
 
     [Fact]
-    public async Task GetOfACompletedPageJobCarriesItsResult()
+    public async Task GetOfACompletedPageJobCarriesItsResultWithTheUrlsOfTheTwoPageActions()
     {
         var job = AddJob("page", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Indexed, StatusCode = 200, Title = "Home" });
 
-        var (body, _) = await Status(job);
+        var body = await Status(job);
 
-        body.Result.Should().Be(new CrawlResultDto(31, "https://a.example/", "Home", 200, true, null, "/api/v1/pages/31/markdown", "/api/v1/pages/31/content"));
+        var markdown = FakeUrlHelper.Path("Pages", "GetMarkdown", new { id = 31 });
+        var content = FakeUrlHelper.Path("Pages", "GetContent", new { id = 31 });
+        body.Result.Should().Be(new CrawlResultDto(31, "https://a.example/", "Home", 200, true, null, markdown, content));
         body.Error.Should().BeNull();
     }
 
@@ -210,19 +229,19 @@ public class CrawlsControllerTests
         var job = AddJob("page", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = state, StatusCode = 200 });
 
-        var (body, _) = await Status(job);
+        var body = await Status(job);
 
         (body.Status, body.Done, body.Result, body.Error).Should().Be(("running", false, (CrawlResultDto?)null, (string?)null));
         _status.Response.Headers.RetryAfter.ToString().Should().Be("2");
     }
 
     [Fact]
-    public async Task GetOfACompletedSiteJobWhoseOnlyLinkRedirectedToAnotherDomainSaysSo()
+    public async Task GetOfACompletedSiteJobWhoseOnlyLinkRedirectedElsewhereSaysSo()
     {
         var job = AddJob("site", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "redirect", StatusCode = 301 });
 
-        var (body, _) = await Status(job);
+        var body = await Status(job);
 
         (body.Status, body.Done, body.Result, body.Error).Should().Be(("completed", true, (CrawlResultDto?)null, LinkReasons.OffSiteRedirect));
     }
@@ -234,9 +253,20 @@ public class CrawlsControllerTests
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "redirect", StatusCode = 301 });
         _links.Links.Add(new JobLinkFacts { Id = 32, Url = "https://www.a.example/", State = LinkState.Indexed, StatusCode = 200 });
 
-        var (body, _) = await Status(job);
+        (await Status(job)).Error.Should().BeNull();
+    }
 
-        body.Error.Should().BeNull();
+    [Fact]
+    public async Task GetOfACompletedSiteJobWithADepthOfZeroNeverShowsAPageAsTheResult()
+    {
+        var job = TestJobs.From(TestPresets.Settings("site") with { MaxDepth = 0 }, CrawlJobStatus.Completed, "site");
+        _jobs.Add(job);
+        _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Indexed, StatusCode = 200 });
+        _links.Links.Add(new JobLinkFacts { Id = 32, Url = "https://a.example/b", State = LinkState.Indexed, StatusCode = 200 });
+
+        var body = await Status(job);
+
+        (body.Status, body.Result).Should().Be(("completed", (CrawlResultDto?)null));
     }
 
     [Fact]
@@ -245,7 +275,7 @@ public class CrawlsControllerTests
         var job = AddJob("page", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "robots" });
 
-        var (body, _) = await Status(job);
+        var body = await Status(job);
 
         (body.Status, body.Done, body.Result, body.Error).Should().Be(("failed", true, (CrawlResultDto?)null, "robots.txt disallows this page"));
     }
@@ -260,8 +290,6 @@ public class CrawlsControllerTests
         };
         _links.Summaries[5] = new JobLinkSummary(counts, []);
 
-        var (body, _) = await Status(job);
-
-        body.Counts.Should().Be(new CrawlCountsDto(12, 7, 4, 3, 2, 1));
+        (await Status(job)).Counts.Should().Be(new CrawlCountsDto(12, 7, 4, 3, 2, 1));
     }
 }

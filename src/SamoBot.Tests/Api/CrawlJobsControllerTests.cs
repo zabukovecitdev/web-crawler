@@ -19,8 +19,9 @@ public class CrawlJobsControllerTests
 
     public CrawlJobsControllerTests()
     {
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), new CrawlPresets { MaxUrlsPerJob = 777 });
-        _controller = new CrawlJobsController(service, _jobs, new FakeJobLinkReader())
+        var limits = new CrawlLimits { MaxUrlsPerJob = 777 };
+        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now), limits);
+        _controller = new CrawlJobsController(service, _jobs, new FakeJobLinkReader(), limits)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -98,6 +99,34 @@ public class CrawlJobsControllerTests
 
         var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
         problem.Errors["seedUrls"].Should().ContainSingle().Which.Should().StartWith("Seed URL 1:");
+    }
+
+    [Theory]
+    [InlineData(-1, null, "maxDepth")]
+    [InlineData(11, null, "maxDepth")]
+    [InlineData(null, -5, "maxUrls")]
+    [InlineData(null, 0, "maxUrls")]
+    [InlineData(null, 778, "maxUrls")]
+    public async Task CreateReturns400ForALimitThatIsNegativeOrAboveTheCeilings(int? maxDepth, int? maxUrls, string field)
+    {
+        var request = new CreateCrawlJobRequest { SeedUrls = ["https://a.example/"], MaxDepth = maxDepth, MaxUrls = maxUrls };
+
+        var result = await _controller.Create(request);
+
+        var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
+        problem.Errors.Keys.Should().Equal(field);
+        _jobs.Saved.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateReturnsBothLimitProblemsInOneAnswer()
+    {
+        var request = new CreateCrawlJobRequest { SeedUrls = ["https://a.example/"], MaxDepth = -1, MaxUrls = -1 };
+
+        var result = await _controller.Create(request);
+
+        var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
+        problem.Errors.Keys.Should().BeEquivalentTo("maxDepth", "maxUrls");
     }
 
     [Fact]

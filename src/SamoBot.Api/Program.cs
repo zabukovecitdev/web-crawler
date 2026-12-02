@@ -1,3 +1,4 @@
+using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi.Models;
 using SamoBot.Api.Authentication;
 using SamoBot.Api.Contracts;
@@ -56,7 +57,8 @@ builder.Services.AddCors(options =>
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials()
-            .WithExposedHeaders(StoredContent.TruncatedHeader, StoredContent.StoredBytesHeader, StoredContent.CutAtCrawlHeader);
+            .WithExposedHeaders(
+                StoredContent.TruncatedHeader, StoredContent.StoredBytesHeader, StoredContent.CutAtCrawlHeader, HeaderNames.RetryAfter);
     });
 });
 

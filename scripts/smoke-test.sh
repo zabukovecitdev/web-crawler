@@ -60,6 +60,10 @@ api "/api/v1/pages/$page" | jq -e '.parsed.title | length > 0' > /dev/null && pa
 api "/api/v1/pages/$page/markdown" | grep -qi "$QUERY" && pass "page $page converts to Markdown" || fail "page $page Markdown lacks \"$QUERY\""
 
 echo "Crawl modes"
+[ "$(api /api/v1/crawl-modes | jq -r '[.modes[].name] | join(",")')" = "page,site,spider" ] && pass "crawl modes lists page, site and spider" || fail "crawl modes list is wrong"
+status=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' \
+    -d "{\"mode\":\"page\",\"url\":\"$URL\",\"linkLimit\":5}" "$API/api/v1/crawls")
+[ "$status" = 400 ] && pass "a locked setting is refused (400)" || fail "a locked setting answered $status, expected 400"
 token=$(start_crawl "{\"mode\":\"page\",\"url\":\"$URL\"}")
 [ -n "$token" ] && [ "$token" != null ] && pass "single page crawl $token started" || fail "single page crawl not started"
 wait_for "single page crawl completes" 300 crawl_done "$token"

@@ -3,14 +3,14 @@ using SamoBot.Core.Jobs;
 
 namespace SamoBot.Api.Contracts;
 
-public sealed class CreateCrawlRequest
+public sealed record CreateCrawlRequest
 {
-    public string Mode { get; set; } = string.Empty;
-    public string Url { get; set; } = string.Empty;
-    public bool? UseJsRendering { get; set; }
-    public int? LinkLimit { get; set; }
-    public int? MaxDepth { get; set; }
-    public bool? FollowExternalLinks { get; set; }
+    public string Mode { get; init; } = string.Empty;
+    public string Url { get; init; } = string.Empty;
+    public bool? UseJsRendering { get; init; }
+    public int? LinkLimit { get; init; }
+    public int? MaxDepth { get; init; }
+    public bool? FollowExternalLinks { get; init; }
 }
 
 public sealed record CrawlStartedDto(Guid Token, int JobId, string Mode, string Status, string StatusUrl);
@@ -38,15 +38,15 @@ public sealed record CrawlResultDto(
     string MarkdownUrl,
     string ContentUrl)
 {
-    public static CrawlResultDto From(JobLinkFacts link) => new(
+    public static CrawlResultDto From(JobLinkFacts link, string markdownUrl, string contentUrl) => new(
         link.Id,
         link.Url,
         link.Title,
         link.StatusCode,
         link.State == LinkState.Indexed,
         link.State == LinkState.NotIndexed ? LinkReasons.NotIndexed(link) : null,
-        $"/api/v1/pages/{link.Id}/markdown",
-        $"/api/v1/pages/{link.Id}/content");
+        markdownUrl,
+        contentUrl);
 }
 
 public sealed record CrawlStatusDto(
@@ -61,11 +61,12 @@ public sealed record CrawlStatusDto(
     DateTimeOffset? CompletedAt,
     CrawlCountsDto Counts,
     int? Limit,
+    CrawlSettingsDto Settings,
     CrawlSitemapDto? Sitemap,
     CrawlResultDto? Result,
     string? Error)
 {
-    public static CrawlStatusDto From(CrawlJob job, CrawlStatus status, JobLinkSummary links, JobLinkFacts? pageLink) => new(
+    public static CrawlStatusDto From(CrawlJob job, CrawlStatus status, JobLinkSummary links, CrawlResultDto? result) => new(
         job.Token,
         job.Id,
         job.Mode,
@@ -76,9 +77,10 @@ public sealed record CrawlStatusDto(
         job.StartedAt,
         job.CompletedAt,
         CrawlCountsDto.From(links),
-        job.Settings.ShowsPageResult ? null : job.MaxUrls,
+        job.Settings.Result == ResultKind.Page ? null : job.Settings.MaxUrls,
+        CrawlSettingsDto.From(job.Settings),
         SitemapOf(status.Sitemap),
-        job.Settings.ShowsPageResult && status.Word == CrawlStatusService.Completed && pageLink is not null ? CrawlResultDto.From(pageLink) : null,
+        result,
         status.Error);
 
     private static CrawlSitemapDto? SitemapOf(SitemapSeeding? sitemap) =>
