@@ -94,7 +94,7 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
             var progress = await Apply(connection, chunk, ct);
             if (progress is null || progress.HostDone)
             {
-                return progress?.JobUrls;
+                return progress?.Urls;
             }
 
             cursor = rows[^1].Id;
@@ -155,5 +155,5 @@ public sealed class PostgresSiteSeedStore(NpgsqlDataSource dataSource, TimeProvi
 
     private sealed record Moved(int Inserted, DateTimeOffset Now);
 
-    private sealed record Progress(bool HostDone, int? JobUrls);
+    private sealed record Progress(bool HostDone, int? Urls);
 }
