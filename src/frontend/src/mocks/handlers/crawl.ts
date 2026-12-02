@@ -21,7 +21,7 @@ export function createJob(request: CreateCrawlJobRequest): CrawlJobDto {
   const job: CrawlJobDto = {
     id: Math.max(...JOBS.map((j) => j.id)) + 1,
     token: crypto.randomUUID(),
-    mode: 'spider',
+    mode: 'custom',
     status: request.startImmediately ? 'Running' : 'Draft',
     host: new URL(seed).host,
     seedUrls: request.seedUrls,

@@ -116,7 +116,7 @@ export type CrawlMode = 'page' | 'site' | 'spider'
 export type CrawlJobDto = {
   id: number
   token: string
-  mode: CrawlMode
+  mode: string
   status: CrawlJobStatus
   host: string
   seedUrls: string[]
@@ -141,8 +141,9 @@ export type CreateCrawlRequest = {
   useJsRendering: boolean
   linkLimit?: number
   maxDepth?: number
+  followExternalLinks?: boolean
 }
-export type CrawlStarted = { token: string; jobId: number; mode: CrawlMode; status: CrawlStatusWord; statusUrl: string }
+export type CrawlStarted = { token: string; jobId: number; mode: string; status: CrawlStatusWord; statusUrl: string }
 export type CrawlStatusWord = 'queued' | 'discovering' | 'running' | 'completed' | 'failed' | 'cancelled'
 export type CrawlCounts = { discovered: number; fetched: number; stored: number; indexed: number; failed: number; skipped: number }
 export type CrawlResult = {
@@ -158,7 +159,7 @@ export type CrawlResult = {
 export type CrawlStatus = {
   token: string
   jobId: number
-  mode: CrawlMode
+  mode: string
   url: string
   status: CrawlStatusWord
   done: boolean

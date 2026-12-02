@@ -1,4 +1,4 @@
-import type { CrawlMode, CrawlResult, CrawlStatus } from '@/types/api'
+import type { CrawlResult, CrawlStatus } from '@/types/api'
 import { formatNumber } from '@/lib/format'
 
 export type StatusReply = { status: CrawlStatus; retryAfterMs: number }
@@ -29,7 +29,7 @@ function pageView(crawl: CrawlStatus): CrawlView {
   return crawl.done ? { kind: 'page-failed', error: crawl.error ?? DEFAULT_ERROR } : { kind: 'page-pending' }
 }
 
-function siteLine(crawl: CrawlStatus): string {
+function sitemapLine(crawl: CrawlStatus): string {
   if (crawl.status === 'discovering') {
     return 'Reading sitemaps…'
   }
@@ -40,7 +40,8 @@ function siteLine(crawl: CrawlStatus): string {
 }
 
 function siteView(crawl: CrawlStatus): CrawlView {
-  return { kind: 'site', line: siteLine(crawl) }
+  const limit = crawl.limit === null ? '' : `Stops at ${formatNumber(crawl.limit)} pages`
+  return { kind: 'site', line: [sitemapLine(crawl), limit].filter(Boolean).join(' · ') }
 }
 
 function spiderView(crawl: CrawlStatus): CrawlView {
@@ -51,8 +52,12 @@ function spiderView(crawl: CrawlStatus): CrawlView {
   return { kind: 'spider', line: `${formatNumber(found)} of ${formatNumber(crawl.limit)} links`, percent: (found / crawl.limit) * 100 }
 }
 
-const VIEWS: Record<CrawlMode, (crawl: CrawlStatus) => CrawlView> = { page: pageView, site: siteView, spider: spiderView }
+const VIEWS = new Map<string, (crawl: CrawlStatus) => CrawlView>([
+  ['page', pageView],
+  ['site', siteView],
+  ['spider', spiderView],
+])
 
 export function describeCrawl(crawl: CrawlStatus): CrawlView {
-  return VIEWS[crawl.mode](crawl)
+  return (VIEWS.get(crawl.mode) ?? spiderView)(crawl)
 }

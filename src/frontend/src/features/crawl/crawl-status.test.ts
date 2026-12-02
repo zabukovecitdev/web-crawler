@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CrawlMode, CrawlResult, CrawlStatus } from '@/types/api'
+import type { CrawlResult, CrawlStatus } from '@/types/api'
 import { formatNumber } from '@/lib/format'
 import { describeCrawl, nextPoll, parseRetryAfter } from './crawl-status'
 
@@ -14,7 +14,7 @@ const RESULT: CrawlResult = {
   contentUrl: '/api/v1/pages/9/content',
 }
 
-function crawl(mode: CrawlMode, patch: Partial<CrawlStatus> = {}): CrawlStatus {
+function crawl(mode: string, patch: Partial<CrawlStatus> = {}): CrawlStatus {
   return {
     token: 't',
     jobId: 1,
@@ -73,6 +73,15 @@ describe('describeCrawl for a whole site', () => {
   it('shows nothing before the sitemaps are read', () => {
     expect(describeCrawl(crawl('site'))).toEqual({ kind: 'site', line: '' })
   })
+
+  it('shows the page limit the server reports', () => {
+    const view = describeCrawl(crawl('site', { limit: 50_000, sitemap: { found: true, urls: 1240 } }))
+    expect(view).toEqual({ kind: 'site', line: `Sitemap: ${formatNumber(1240)} URLs · Stops at ${formatNumber(50_000)} pages` })
+  })
+
+  it('shows the page limit before the sitemaps are read', () => {
+    expect(describeCrawl(crawl('site', { limit: 777 }))).toEqual({ kind: 'site', line: 'Stops at 777 pages' })
+  })
 })
 
 describe('describeCrawl for a spider', () => {
@@ -89,6 +98,13 @@ describe('describeCrawl for a spider', () => {
   it('shows only the count when there is no limit', () => {
     const view = describeCrawl(crawl('spider', { counts: { ...crawl('spider').counts, discovered: 7 } }))
     expect(view).toEqual({ kind: 'spider', line: '7 links', percent: null })
+  })
+})
+
+describe('describeCrawl for a mode with no view of its own', () => {
+  it.each(['custom', 'docs'])('shows the progress of %s like a spider', (mode) => {
+    const view = describeCrawl(crawl(mode, { limit: 100, counts: { ...crawl(mode).counts, discovered: 25 } }))
+    expect(view).toEqual({ kind: 'spider', line: '25 of 100 links', percent: 25 })
   })
 })
 

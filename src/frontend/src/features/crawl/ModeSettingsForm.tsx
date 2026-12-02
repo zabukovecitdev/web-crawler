@@ -7,7 +7,7 @@ import { formatNumber } from '@/lib/format'
 import type { CrawlMode } from '@/types/api'
 import { NumberField, RenderingToggle, UrlField } from './ModeFields'
 import { createCrawl, crawlKeys, errorMessage } from './crawl-api'
-import { buildCrawlRequest, DEFAULT_SETTINGS, DEPTH, hasErrors, LINK_LIMIT, modeInfo, SITE_PAGE_CAP, validateSettings, type CrawlSettings, type SettingsErrors } from './crawl-modes'
+import { buildCrawlRequest, DEFAULT_SETTINGS, DEPTH, hasErrors, LINK_LIMIT, modeInfo, validateSettings, type CrawlSettings, type SettingsErrors } from './crawl-modes'
 
 function useStartCrawl(onDone: () => void) {
   const navigate = useNavigate()
@@ -26,7 +26,7 @@ type ExtraProps = { mode: CrawlMode; settings: CrawlSettings; errors: SettingsEr
 
 function ModeExtras({ mode, settings, errors, disabled, onChange }: ExtraProps) {
   if (mode === 'site') {
-    return <p className="m-0 text-[13px] text-muted-foreground">Stays on this host. Stops at {formatNumber(SITE_PAGE_CAP)} pages.</p>
+    return <p className="m-0 text-[13px] text-muted-foreground">Stays on this host. Stops at the page limit of the server.</p>
   }
   if (mode === 'page') {
     return null

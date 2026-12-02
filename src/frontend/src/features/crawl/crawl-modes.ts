@@ -10,11 +10,14 @@ export const CRAWL_MODES: ModeInfo[] = [
   { mode: 'spider', icon: Network, title: 'Spider', line: 'Follow links outward, up to a limit.', submit: 'Start spider' },
 ]
 
-export function modeInfo(mode: CrawlMode): ModeInfo | undefined {
+export function modeInfo(mode: string): ModeInfo | undefined {
   return CRAWL_MODES.find((info) => info.mode === mode)
 }
 
-export const SITE_PAGE_CAP = 50_000
+export function modeLabel(mode: string): string {
+  return modeInfo(mode)?.title ?? mode.charAt(0).toUpperCase() + mode.slice(1)
+}
+
 export const LINK_LIMIT = { min: 1, max: 10_000 }
 export const DEPTH = { min: 1, max: 10 }
 

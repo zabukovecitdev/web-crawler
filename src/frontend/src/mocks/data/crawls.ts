@@ -2,6 +2,7 @@ import type { CrawlJobDto, CrawlResult, CrawlStatus, CrawlStatusWord } from '@/t
 
 const PROGRESS_MS = 6000
 const SITE_URLS = 1240
+const SITE_LIMIT = 50_000
 const started = new Map<string, number>()
 
 export function trackCrawl(token: string): void {
@@ -50,14 +51,14 @@ function resultOf(job: CrawlJobDto): CrawlResult {
 }
 
 function discoveredOf(job: CrawlJobDto, ratio: number): number {
-  const total = { page: 1, site: SITE_URLS, spider: job.maxUrls ?? 500 }[job.mode]
-  return Math.round(total * ratio)
+  const totals = new Map([['page', 1], ['site', SITE_URLS]])
+  return Math.round((totals.get(job.mode) ?? job.maxUrls ?? 500) * ratio)
 }
 
 function modeParts(job: CrawlJobDto, ratio: number, status: CrawlStatusWord): Pick<CrawlStatus, 'limit' | 'sitemap' | 'result'> {
   const site = job.mode === 'site' && ratio >= 0.5
   return {
-    limit: job.mode === 'spider' ? (job.maxUrls ?? 500) : null,
+    limit: job.mode === 'page' ? null : (job.maxUrls ?? SITE_LIMIT),
     sitemap: site ? { found: !job.host.startsWith('nositemap'), urls: SITE_URLS } : null,
     result: job.mode === 'page' && status === 'completed' ? resultOf(job) : null,
   }

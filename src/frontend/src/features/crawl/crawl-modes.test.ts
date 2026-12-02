@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { JOBS } from '@/mocks/data/crawl'
 import type { CrawlMode } from '@/types/api'
-import { buildCrawlRequest, CRAWL_MODES, DEFAULT_SETTINGS, hasErrors, modeInfo, nextModeIndex, validateSettings, validateUrl, type CrawlSettings } from './crawl-modes'
+import { buildCrawlRequest, CRAWL_MODES, DEFAULT_SETTINGS, hasErrors, modeInfo, modeLabel, nextModeIndex, validateSettings, validateUrl, type CrawlSettings } from './crawl-modes'
 
 const settings = (patch: Partial<CrawlSettings> = {}): CrawlSettings => ({ ...DEFAULT_SETTINGS, url: ' https://example.com/ ', ...patch })
 
@@ -20,6 +20,12 @@ describe('mode metadata', () => {
 
   it('does not fall back to another mode for a value it does not know', () => {
     expect(modeInfo('Spider' as CrawlMode)).toBeUndefined()
+  })
+
+  it('labels a preset the dashboard has no card for with its own name', () => {
+    expect(modeLabel('custom')).toBe('Custom')
+    expect(modeLabel('docs')).toBe('Docs')
+    expect(modeLabel('site')).toBe('Whole site')
   })
 
   it('knows the mode of every crawl the mock server lists', () => {

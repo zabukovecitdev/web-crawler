@@ -11,8 +11,11 @@ function requestProblem(body: CreateCrawlRequest): string | null {
   if (!MODES.includes(body.mode)) {
     return 'Unknown crawl mode.'
   }
-  if (body.mode !== 'spider' && (body.linkLimit !== undefined || body.maxDepth !== undefined)) {
-    return 'Link limit and depth apply to the spider mode only.'
+  if (body.linkLimit !== undefined && (body.linkLimit < 1 || body.linkLimit > 10_000)) {
+    return 'The linkLimit must be between 1 and 10000.'
+  }
+  if (body.maxDepth !== undefined && (body.maxDepth < 0 || body.maxDepth > 10)) {
+    return 'The maxDepth must be between 0 and 10.'
   }
   return seedProblem(body.url)
 }
