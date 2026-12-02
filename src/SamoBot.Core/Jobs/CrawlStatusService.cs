@@ -15,7 +15,6 @@ public static class CrawlStatusService
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
 
-    private const string UnrelatedHost = "unrelated.invalid";
     private const string CancelledMessage = "The crawl was cancelled";
     private const string NoPageStored = "No page was stored";
 
@@ -45,7 +44,7 @@ public static class CrawlStatusService
             return ShowsPage(job) ? CancelledMessage : null;
         }
 
-        return word == Completed && link is { FailReason: Redirected.Reason } && !job.Settings.RedirectScope.Allows(link.Host, UnrelatedHost)
+        return word == Completed && link is { FailReason: Redirected.Reason } && job.Settings.RedirectScope != RedirectScope.AnyHost
             ? LinkReasons.OffSiteRedirect
             : null;
     }
@@ -57,7 +56,7 @@ public static class CrawlStatusService
         link?.State is LinkState.Parsing or LinkState.Indexing or LinkState.Indexed or LinkState.NotIndexed;
 
     private static bool IsFailed(CrawlJob job, string word, JobLinkFacts? link) =>
-        word == Failed || (word == Completed && ShowsPage(job) && !HasStoredPage(link));
+        word == Completed && ShowsPage(job) && !HasStoredPage(link);
 
     private static bool ShowsPage(CrawlJob job) => job.Settings.Result == ResultKind.Page;
 
@@ -69,7 +68,6 @@ public static class CrawlStatusService
         CrawlJobStatus.Running or CrawlJobStatus.Paused => Running,
         CrawlJobStatus.Completed => Completed,
         CrawlJobStatus.Cancelled => Cancelled,
-        CrawlJobStatus.Failed => Failed,
         _ => Queued
     };
 }

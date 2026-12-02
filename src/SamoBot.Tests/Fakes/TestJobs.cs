@@ -4,7 +4,7 @@ namespace SamoBot.Tests.Fakes;
 
 public static class TestJobs
 {
-    public static CrawlJob From(CrawlSettings settings, CrawlJobStatus status = CrawlJobStatus.Pending, string mode = CrawlPresetOptions.Custom)
+    public static CrawlJob From(CrawlSettings settings, CrawlJobStatus status = CrawlJobStatus.Pending, string mode = CrawlPresetOptions.Custom, int? sitemapUrls = null)
     {
         var job = new CrawlJob
         {
@@ -14,7 +14,9 @@ public static class TestJobs
             SeedUrls = ["https://a.example/"],
             AllowedHosts = ["a.example"],
             Settings = settings,
-            CreatedAt = TestData.Now
+            CreatedAt = TestData.Now,
+            SitemapSeededAt = sitemapUrls is null ? null : TestData.Now,
+            SitemapUrlCount = sitemapUrls
         };
         Move(job, status);
         return job;
@@ -24,6 +26,9 @@ public static class TestJobs
     {
         switch (status)
         {
+            case CrawlJobStatus.Draft:
+                typeof(CrawlJob).GetProperty(nameof(CrawlJob.Status))!.SetValue(job, CrawlJobStatus.Draft);
+                break;
             case CrawlJobStatus.Running:
                 job.Start(TestData.Now);
                 break;

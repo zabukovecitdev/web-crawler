@@ -20,6 +20,7 @@ public class CrawlStatusServiceTests
         CrawlStatusService.Describe(TestJobs.From(settings, status), link, sitemap);
 
     [Theory]
+    [InlineData(CrawlJobStatus.Draft, "queued", false)]
     [InlineData(CrawlJobStatus.Pending, "queued", false)]
     [InlineData(CrawlJobStatus.Running, "running", false)]
     [InlineData(CrawlJobStatus.Paused, "running", false)]
