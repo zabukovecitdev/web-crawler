@@ -38,7 +38,7 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData(true, new[] { "https://a.example/", "https://other.example/" })]
     public async Task AUrlOfAnotherHostIsStoredOnlyWhenTheJobFollowsExternalLinks(bool follow, string[] expected)
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Spider", followExternalLinks: follow);
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "spider", followExternalLinks: follow);
 
         await Frontier().AddSeeds(job, [Url(job, "https://a.example/"), Url(job, "https://other.example/")], default);
 
@@ -48,7 +48,7 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task AnAnyHostJobDropsAUrlOfAnotherHostUnlessARedirectAllowedItsHost()
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Page", redirectScope: "AnyHost");
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "page", redirectScope: "AnyHost");
 
         await Frontier().AddSeeds(job, [Url(job, "https://a.example/", 0), Url(job, "https://www.a.example/", 0)], default);
 
@@ -58,7 +58,7 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task ARedirectOfAnAnyHostJobToAnotherHostIsStoredAtDepthZeroAndCrawledNext()
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Page", redirectScope: "AnyHost");
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "page", redirectScope: "AnyHost");
         var seed = await ClaimOne(job, "http://a.example/");
 
         await Frontier().Complete(seed, new Redirected("https://www.a.example/").ToUpdate(seed, TestData.Now), null, default);
@@ -71,7 +71,7 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task AWwwVariantJobAddsTheWwwHostItsSeedRedirectsToAndStoresTheTarget()
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Site", seedFromSitemap: true, redirectScope: "WwwVariant");
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "site", seedFromSitemap: true, redirectScope: "WwwVariant");
         var seed = await ClaimOne(job, "https://a.example/");
 
         await Frontier().Complete(seed, new Redirected("https://www.a.example/").ToUpdate(seed, TestData.Now), null, default);
@@ -85,7 +85,7 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task AWwwVariantJobAddsTheRedirectHostOnlyOnce()
     {
         var job = await PostgresTestData.InsertModeJob(
-            postgres.DataSource, "Site", """["a.example","www.a.example"]""", seedFromSitemap: true, redirectScope: "WwwVariant");
+            postgres.DataSource, "site", """["a.example","www.a.example"]""", seedFromSitemap: true, redirectScope: "WwwVariant");
         var seed = await ClaimOne(job, "https://a.example/");
 
         await Frontier().Complete(seed, new Redirected("https://www.a.example/").ToUpdate(seed, TestData.Now), null, default);
@@ -97,7 +97,7 @@ public class PostgresJobScopeTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task AWwwVariantJobDropsARedirectToAnotherSite()
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Site", seedFromSitemap: true, redirectScope: "WwwVariant");
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "site", seedFromSitemap: true, redirectScope: "WwwVariant");
         var seed = await ClaimOne(job, "https://a.example/");
 
         await Frontier().Complete(seed, new Redirected("https://other.example/").ToUpdate(seed, TestData.Now), null, default);

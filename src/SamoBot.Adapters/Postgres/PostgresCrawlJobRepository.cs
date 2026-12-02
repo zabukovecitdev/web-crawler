@@ -104,7 +104,7 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         job.MaxDepth,
         job.MaxUrls,
         job.UseJsRendering,
-        Mode = job.Mode.ToString(),
+        job.Mode,
         job.FollowExternalLinks,
         job.SeedFromSitemap,
         RedirectScope = job.RedirectScope.ToString(),

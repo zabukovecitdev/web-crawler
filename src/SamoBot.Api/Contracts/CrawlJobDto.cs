@@ -21,7 +21,7 @@ public sealed record CrawlJobDto(
     public static CrawlJobDto From(CrawlJob job, JobLinkSummary? links = null) => new(
         job.Id,
         job.Token,
-        CrawlRequestMapper.ModeName(job.Mode),
+        job.Mode,
         job.Status.ToString(),
         HostOf(job),
         job.SeedUrls,

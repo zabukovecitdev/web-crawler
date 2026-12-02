@@ -51,7 +51,7 @@ public class PostgresParseBacklogTests(PostgresFixture postgres) : IAsyncLifetim
     [InlineData(false)]
     public async Task ClaimCarriesTheExternalLinkFlagOfTheJob(bool follow)
     {
-        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "Spider", followExternalLinks: follow);
+        var job = await PostgresTestData.InsertModeJob(postgres.DataSource, "spider", followExternalLinks: follow);
         var urlId = await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
         await PostgresTestData.InsertFetch(postgres.DataSource, urlId);
 

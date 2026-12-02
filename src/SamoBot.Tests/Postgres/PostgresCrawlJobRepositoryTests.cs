@@ -17,7 +17,7 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
     private PostgresCrawlJobRepository Repository() => new(postgres.DataSource);
 
     private static CrawlJob NewJob() => CrawlJob.Create(
-        new NewCrawlJob("owner-1", ["https://a.example/", "https://b.example/x"], 3, 100, true),
+        NewCrawlJob.Custom("owner-1", ["https://a.example/", "https://b.example/x"], 3, 100, true),
         TestData.Now).Value;
 
     [Fact]
@@ -40,25 +40,23 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
     [Fact]
     public async Task InsertStoresTheModeTheScopeAndTheToken()
     {
-        var created = CrawlJob.Create(
-            new NewCrawlJob(null, ["https://a.example/"], 3, 500, false, CrawlMode.Spider), TestData.Now).Value;
+        var created = CrawlJob.Create(TestPresets.Job("spider"), TestData.Now).Value;
 
         var id = await Repository().Insert(created, default);
 
         var job = (await Repository().Find(id, default))!;
-        (job.Mode, job.FollowExternalLinks, job.Token).Should().Be((CrawlMode.Spider, true, created.Token));
+        (job.Mode, job.FollowExternalLinks, job.Token).Should().Be(("spider", true, created.Token));
     }
 
     [Fact]
     public async Task InsertRoundTripsTheSitemapSeedingAndTheRedirectScope()
     {
-        var created = CrawlJob.Create(
-            new NewCrawlJob(null, ["https://a.example/"], null, 900, false, CrawlMode.Site), TestData.Now).Value;
+        var created = CrawlJob.Create(TestPresets.Job("site"), TestData.Now).Value;
 
         var id = await Repository().Insert(created, default);
 
         var job = (await Repository().Find(id, default))!;
-        job.Settings.Should().Be(new CrawlSettings(null, 900, false, true, RedirectScope.WwwVariant));
+        (job.Mode, job.Settings).Should().Be(("site", new CrawlSettings(null, null, false, true, RedirectScope.WwwVariant)));
     }
 
     [Fact]

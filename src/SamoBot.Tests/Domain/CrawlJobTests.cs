@@ -31,51 +31,29 @@ public class CrawlJobTests
     }
 
     [Fact]
-    public void CreateAppliesTheRulesOfThePageMode()
+    public void CreateStoresTheModeNameAndEverySettingOfTheRequest()
     {
-        var request = new NewCrawlJob(null, ["https://a.example/p"], 5, 100, false, CrawlMode.Page);
+        var settings = new CrawlSettings(2, 100, true, true, RedirectScope.WwwVariant);
+        var request = new NewCrawlJob(null, ["https://a.example/p"], false, "docs", settings);
 
         var job = CrawlJob.Create(request, Now).Value;
 
-        job.Mode.Should().Be(CrawlMode.Page);
-        job.Settings.Should().Be(new CrawlSettings(0, CrawlModeRules.PageMaxUrls, false, false, RedirectScope.AnyHost));
+        (job.Mode, job.Settings).Should().Be(("docs", settings));
         job.AllowedHosts.Should().Equal("a.example");
     }
 
     [Fact]
-    public void CreateOfASiteJobSeedsFromTheSitemapAndAllowsTheWwwVariantOfItsHost()
+    public void CreateOfALegacyRequestIsACustomJobThatStaysOnItsHosts()
     {
-        var request = new NewCrawlJob(null, ["https://a.example/"], null, 900, false, CrawlMode.Site);
+        var job = CrawlJob.Create(NewCrawlJob.Custom(null, ["https://a.example/"], 3, 500, false), Now).Value;
 
-        var job = CrawlJob.Create(request, Now).Value;
-
-        job.Settings.Should().Be(new CrawlSettings(null, 900, false, true, RedirectScope.WwwVariant));
-    }
-
-    [Fact]
-    public void CreateOfASpiderJobFollowsExternalLinksAndKeepsTheSeedHostAllowed()
-    {
-        var request = new NewCrawlJob(null, ["https://a.example/"], 3, 500, false, CrawlMode.Spider);
-
-        var job = CrawlJob.Create(request, Now).Value;
-
-        job.Mode.Should().Be(CrawlMode.Spider);
-        job.Settings.Should().Be(new CrawlSettings(3, 500, true, false, RedirectScope.SameHost));
-        job.AllowedHosts.Should().Equal("a.example");
-    }
-
-    [Fact]
-    public void CreateWithoutAModeMakesAJobThatStaysOnItsHosts()
-    {
-        var job = CrawlJob.Create(new NewCrawlJob(null, ["https://a.example/"], 3, 500, false), Now).Value;
-
-        (job.Mode, job.Settings).Should().Be((CrawlMode.Spider, new CrawlSettings(3, 500, false, false, RedirectScope.SameHost)));
+        (job.Mode, job.Settings).Should().Be(("custom", new CrawlSettings(3, 500, false, false, RedirectScope.SameHost)));
     }
 
     [Fact]
     public void CreateGivesEveryJobItsOwnToken()
     {
-        var request = new NewCrawlJob(null, ["https://a.example/"], null, null, false);
+        var request = NewCrawlJob.Custom(null, ["https://a.example/"], null, null, false);
 
         var first = CrawlJob.Create(request, Now).Value;
         var second = CrawlJob.Create(request, Now).Value;
@@ -211,7 +189,7 @@ public class CrawlJobTests
 
     [Fact]
     public void CreateWithoutAValidSeedSaysSo() =>
-        CrawlJob.Create(new NewCrawlJob(null, ["", "not a url"], null, null, false), Now).Errors[0].Message
+        CrawlJob.Create(NewCrawlJob.Custom(null, ["", "not a url"], null, null, false), Now).Errors[0].Message
             .Should().Be("At least one valid seed URL is required.");
 
     [Fact]

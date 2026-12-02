@@ -15,12 +15,12 @@ public class ApiJsonContractTests
     [Fact]
     public void CrawlJobMatchesTheDtoTypeWithARealSeedArray()
     {
-        var job = CrawlJob.Create(new NewCrawlJob("u1", ["https://a.example/", "https://b.example/x"], 2, 10, false), TestData.Now).Value;
+        var job = CrawlJob.Create(NewCrawlJob.Custom("u1", ["https://a.example/", "https://b.example/x"], 2, 10, false), TestData.Now).Value;
 
         var json = Serialize(CrawlJobDto.From(job));
 
         json.GetProperty("status").GetString().Should().Be("Pending");
-        json.GetProperty("mode").GetString().Should().Be("spider");
+        json.GetProperty("mode").GetString().Should().Be("custom");
         json.GetProperty("token").GetGuid().Should().Be(job.Token);
         json.GetProperty("host").GetString().Should().Be("a.example");
         json.GetProperty("seedUrls").EnumerateArray().Select(e => e.GetString()).Should().Equal("https://a.example/", "https://b.example/x");

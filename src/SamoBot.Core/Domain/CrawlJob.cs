@@ -12,7 +12,7 @@ public sealed class CrawlJob
     public int? MaxDepth { get; init; }
     public int? MaxUrls { get; init; }
     public bool UseJsRendering { get; init; }
-    public CrawlMode Mode { get; init; } = CrawlMode.Spider;
+    public string Mode { get; init; } = CrawlPresets.Custom;
     public bool FollowExternalLinks { get; init; }
     public bool SeedFromSitemap { get; init; }
     public RedirectScope RedirectScope { get; init; } = RedirectScope.SameHost;
@@ -37,19 +37,19 @@ public sealed class CrawlJob
             return Result.Fail("At least one valid seed URL is required.");
         }
 
-        var scope = CrawlModeRules.For(request.Mode, request.MaxDepth, request.MaxUrls);
+        var settings = request.Settings;
         return Result.Ok(new CrawlJob
         {
             OwnerUserId = request.OwnerUserId,
             SeedUrls = seeds,
             AllowedHosts = hosts,
-            MaxDepth = scope.Settings.MaxDepth,
-            MaxUrls = scope.Settings.MaxUrls,
+            MaxDepth = settings.MaxDepth,
+            MaxUrls = settings.MaxUrls,
             UseJsRendering = request.UseJsRendering,
-            Mode = scope.Mode,
-            FollowExternalLinks = scope.Settings.FollowExternalLinks,
-            SeedFromSitemap = scope.Settings.SeedFromSitemap,
-            RedirectScope = scope.Settings.RedirectScope,
+            Mode = request.Mode,
+            FollowExternalLinks = settings.FollowExternalLinks,
+            SeedFromSitemap = settings.SeedFromSitemap,
+            RedirectScope = settings.RedirectScope,
             Token = Guid.NewGuid(),
             CreatedAt = now,
             UpdatedAt = now

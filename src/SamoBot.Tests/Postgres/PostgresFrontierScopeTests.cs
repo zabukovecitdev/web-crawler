@@ -24,7 +24,7 @@ public class PostgresFrontierScopeTests(PostgresFixture postgres) : IAsyncLifeti
     private async Task<ClaimedUrl> ClaimOneOf(string url, string allowedHosts, bool seedFromSitemap, string redirectScope)
     {
         var job = await PostgresTestData.InsertModeJob(
-            postgres.DataSource, "Site", allowedHosts, seedFromSitemap: seedFromSitemap, redirectScope: redirectScope);
+            postgres.DataSource, "site", allowedHosts, seedFromSitemap: seedFromSitemap, redirectScope: redirectScope);
         await PostgresTestData.InsertUrl(postgres.DataSource, job, url);
         return (await Frontier().Claim(1, Lease, Hold, default)).Single();
     }

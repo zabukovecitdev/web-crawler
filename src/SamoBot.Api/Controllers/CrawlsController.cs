@@ -2,8 +2,6 @@ using System.Security.Claims;
 using FluentResults;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
-using SamoBot.Adapters.Http;
 using SamoBot.Api.Contracts;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
@@ -15,13 +13,13 @@ namespace SamoBot.Api.Controllers;
 [Authorize]
 public sealed class CrawlsController(
     CrawlJobService service,
-    IOptions<CrawlerNetworkOptions> options) : ControllerBase
+    CrawlPresets presets) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCrawlRequest request, CancellationToken ct = default)
     {
         var owner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var input = CrawlRequestMapper.ToNewJob(request, owner, options.Value.SiteModeMaxUrls);
+        var input = CrawlRequestMapper.ToNewJob(request, owner, presets);
         var created = input.IsFailed ? input.ToResult<CrawlJob>() : await service.CreateAndStart(input.Value, ct);
         if (created.IsFailed)
         {
@@ -31,7 +29,7 @@ public sealed class CrawlsController(
         var job = created.Value;
         var statusUrl = $"/api/v1/crawls/{job.Token}";
         var status = CrawlStatusService.Describe(job, null, CrawlStatusService.SeedingOf(job)).Word;
-        return Accepted(statusUrl, new CrawlStartedDto(job.Token, job.Id, CrawlRequestMapper.ModeName(job.Mode), status, statusUrl));
+        return Accepted(statusUrl, new CrawlStartedDto(job.Token, job.Id, job.Mode, status, statusUrl));
     }
 
     private BadRequestObjectResult Invalid(IEnumerable<IError> errors)

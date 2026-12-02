@@ -11,6 +11,7 @@ using SamoBot.Adapters.Postgres;
 using SamoBot.Adapters.Search;
 using SamoBot.Adapters.Storage;
 using SamoBot.Core.Crawling;
+using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
 
 namespace SamoBot.Adapters;
@@ -23,6 +24,7 @@ public static class AdaptersServiceCollectionExtensions
         .AddFetchers(configuration)
         .AddStorage(configuration)
         .AddSamoBotSearch(configuration)
+        .AddCrawlPresets(configuration)
         .AddSingleton<IPageParser, HtmlAgilityPackParser>()
         .AddSingleton<IMarkdownConverter, ReverseMarkdownConverter>();
 
@@ -40,6 +42,12 @@ public static class AdaptersServiceCollectionExtensions
         .AddSingleton<ISiteSeedStore, PostgresSiteSeedStore>()
         .AddSingleton<IHostAddressCache>(provider => new MemoryHostAddressCache(ActivatorUtilities.CreateInstance<PostgresHostAddressCache>(provider)))
         .AddSingleton<ICrawlEventPublisher, PostgresCrawlEventPublisher>();
+
+    private static IServiceCollection AddCrawlPresets(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<CrawlPresets>(configuration.GetSection(CrawlerNetworkOptions.SectionName));
+        return services.AddSingleton(provider => provider.GetRequiredService<IOptions<CrawlPresets>>().Value);
+    }
 
     private static IServiceCollection AddFetchers(this IServiceCollection services, IConfiguration configuration)
     {

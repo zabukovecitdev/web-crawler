@@ -1,9 +1,7 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-using SamoBot.Adapters.Http;
 using SamoBot.Api.Contracts;
 using SamoBot.Api.Controllers;
 using SamoBot.Core.Domain;
@@ -24,7 +22,7 @@ public class CrawlsControllerTests
     public CrawlsControllerTests()
     {
         var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new SiteSeeder(new FakeSitemapStore(), new FakeSiteSeedStore(), new FakeEventPublisher()), new FakeTimeProvider(TestData.Now));
-        _controller = new CrawlsController(service, Options.Create(new CrawlerNetworkOptions { SiteModeMaxUrls = 777 }))
+        _controller = new CrawlsController(service, new CrawlPresets())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -34,17 +32,19 @@ public class CrawlsControllerTests
         };
     }
 
-    private static CreateCrawlRequest Request(string mode, string url = "https://a.example/", int? linkLimit = null) =>
-        new() { Mode = mode, Url = url, LinkLimit = linkLimit };
+    private static CreateCrawlRequest Request(string mode, string url = "https://a.example/", int? linkLimit = null, int? maxDepth = null) =>
+        new() { Mode = mode, Url = url, LinkLimit = linkLimit, MaxDepth = maxDepth };
 
-    private CrawlJob AddJob(CrawlMode mode, CrawlJobStatus status, int? maxUrls = null)
+    private CrawlJob AddJob(string mode, CrawlJobStatus status, int? maxUrls = null)
     {
-        var job = CrawlJob.Create(new NewCrawlJob(null, ["https://a.example/"], null, maxUrls, false, mode), TestData.Now).Value;
+        var request = TestPresets.Job(mode);
+        var settings = request.Settings with { MaxUrls = maxUrls ?? request.Settings.MaxUrls };
+        var job = CrawlJob.Create(request with { Settings = settings }, TestData.Now).Value;
         var stored = new CrawlJob
         {
             Id = 5,
             Token = job.Token,
-            Mode = mode,
+            Mode = job.Mode,
             SeedUrls = job.SeedUrls,
             AllowedHosts = job.AllowedHosts,
             MaxDepth = job.MaxDepth,
@@ -100,15 +100,24 @@ public class CrawlsControllerTests
 
     [Theory]
     [InlineData("page", null, 6, false)]
-    [InlineData("site", null, 777, false)]
+    [InlineData("site", null, null, false)]
     [InlineData("spider", null, 500, true)]
     [InlineData("spider", 20, 20, true)]
-    public async Task CreateStoresTheRulesOfTheMode(string mode, int? linkLimit, int maxUrls, bool external)
+    public async Task CreateStoresTheSettingsOfThePreset(string mode, int? linkLimit, int? maxUrls, bool external)
     {
         await _controller.Create(Request(mode, linkLimit: linkLimit));
 
         var job = _jobs.Saved.Should().ContainSingle().Subject;
-        (job.MaxUrls, job.FollowExternalLinks).Should().Be((maxUrls, external));
+        (job.Mode, job.MaxUrls, job.FollowExternalLinks).Should().Be((mode, maxUrls, external));
+    }
+
+    [Fact]
+    public async Task CreateOfAWholeSiteWithADepthStoresBothTheSitemapSeedingAndTheDepth()
+    {
+        await _controller.Create(Request("site", maxDepth: 2));
+
+        var job = _jobs.Saved.Should().ContainSingle().Subject;
+        (job.Mode, job.MaxDepth, job.SeedFromSitemap).Should().Be(("site", 2, true));
     }
 
     [Theory]
@@ -124,7 +133,7 @@ public class CrawlsControllerTests
     }
 
     [Theory]
-    [InlineData("site", 5)]
+    [InlineData("site", 0)]
     [InlineData("spider", 10_001)]
     public async Task CreateReturns400ForALimitThatDoesNotFit(string mode, int linkLimit)
     {
@@ -142,7 +151,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfARunningJobReturns200WithRetryAfter()
     {
-        var job = AddJob(CrawlMode.Spider, CrawlJobStatus.Running, maxUrls: 500);
+        var job = AddJob("spider", CrawlJobStatus.Running, maxUrls: 500);
 
         var (body, _) = await Status(job);
 
@@ -153,7 +162,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfAJobWithAUrlCapReportsItAsTheLimitWhateverItsMode()
     {
-        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Running, maxUrls: 50_000);
+        var job = AddJob("site", CrawlJobStatus.Running, maxUrls: 50_000);
 
         var (body, _) = await Status(job);
 
@@ -163,7 +172,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfAJobThatShowsAPageResultHidesItsRedirectBudgetAsTheLimit()
     {
-        var job = AddJob(CrawlMode.Page, CrawlJobStatus.Running);
+        var job = AddJob("page", CrawlJobStatus.Running);
 
         var (body, _) = await Status(job);
 
@@ -173,7 +182,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfACompletedJobHasNoRetryAfter()
     {
-        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Completed);
+        var job = AddJob("site", CrawlJobStatus.Completed);
 
         var (body, _) = await Status(job);
 
@@ -184,7 +193,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfACompletedPageJobCarriesItsResult()
     {
-        var job = AddJob(CrawlMode.Page, CrawlJobStatus.Completed);
+        var job = AddJob("page", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Indexed, StatusCode = 200, Title = "Home" });
 
         var (body, _) = await Status(job);
@@ -198,7 +207,7 @@ public class CrawlsControllerTests
     [InlineData(LinkState.Indexing)]
     public async Task GetOfACompletedPageJobWhoseLinkIsStillBeingIndexedIsNotDoneAndHasNoResult(LinkState state)
     {
-        var job = AddJob(CrawlMode.Page, CrawlJobStatus.Completed);
+        var job = AddJob("page", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = state, StatusCode = 200 });
 
         var (body, _) = await Status(job);
@@ -210,7 +219,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfACompletedSiteJobWhoseOnlyLinkRedirectedToAnotherDomainSaysSo()
     {
-        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Completed);
+        var job = AddJob("site", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "redirect", StatusCode = 301 });
 
         var (body, _) = await Status(job);
@@ -221,7 +230,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfACompletedSiteJobWithSeveralLinksHasNoError()
     {
-        var job = AddJob(CrawlMode.Site, CrawlJobStatus.Completed);
+        var job = AddJob("site", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "redirect", StatusCode = 301 });
         _links.Links.Add(new JobLinkFacts { Id = 32, Url = "https://www.a.example/", State = LinkState.Indexed, StatusCode = 200 });
 
@@ -233,7 +242,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetOfACompletedPageJobWithNoStoredPageIsFailedWithTheReason()
     {
-        var job = AddJob(CrawlMode.Page, CrawlJobStatus.Completed);
+        var job = AddJob("page", CrawlJobStatus.Completed);
         _links.Links.Add(new JobLinkFacts { Id = 31, Url = "https://a.example/", State = LinkState.Skipped, FailReason = "robots" });
 
         var (body, _) = await Status(job);
@@ -244,7 +253,7 @@ public class CrawlsControllerTests
     [Fact]
     public async Task GetCountsTheLinksOfTheJob()
     {
-        var job = AddJob(CrawlMode.Spider, CrawlJobStatus.Running);
+        var job = AddJob("spider", CrawlJobStatus.Running);
         var counts = new Dictionary<LinkState, int>
         {
             [LinkState.Queued] = 4, [LinkState.Fetching] = 1, [LinkState.Indexed] = 3, [LinkState.NotIndexed] = 1, [LinkState.Failed] = 2, [LinkState.Skipped] = 1

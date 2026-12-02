@@ -10,6 +10,7 @@ public sealed class CreateCrawlRequest
     public bool? UseJsRendering { get; set; }
     public int? LinkLimit { get; set; }
     public int? MaxDepth { get; set; }
+    public bool? FollowExternalLinks { get; set; }
 }
 
 public sealed record CrawlStartedDto(Guid Token, int JobId, string Mode, string Status, string StatusUrl);
@@ -67,7 +68,7 @@ public sealed record CrawlStatusDto(
     public static CrawlStatusDto From(CrawlJob job, CrawlStatus status, JobLinkSummary links, JobLinkFacts? pageLink) => new(
         job.Token,
         job.Id,
-        CrawlRequestMapper.ModeName(job.Mode),
+        job.Mode,
         job.SeedUrls.Count > 0 ? job.SeedUrls[0] : string.Empty,
         status.Word,
         status.Done,
