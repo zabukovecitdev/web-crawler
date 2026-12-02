@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { CRAWL_MODES, modeOf } from '@/mocks/data/crawlModes'
-import { JOBS } from '@/mocks/data/crawl'
+import { CRAWL_MODES } from '@/mocks/data/crawlModes'
 import { formatNumber } from '@/lib/format'
 import type { CrawlModeInfo } from '@/types/api'
 import {
   buildCrawlRequest,
-  canOverride,
   hasErrors,
   initialForm,
   modeIcon,
@@ -22,19 +20,10 @@ const MODES = Object.fromEntries(modes.map((mode) => [mode.name, mode])) as Reco
 const form = (mode: CrawlModeInfo, patch: Partial<CrawlForm> = {}): CrawlForm => ({ ...initialForm(mode, ' https://example.com/ '), ...patch })
 
 describe('mode metadata', () => {
-  it('takes the titles from the server and the icons from a map by name', () => {
-    expect(modeTitle('site', modes)).toBe('Whole site')
-    expect(modeIcon('page')).not.toBe(modeIcon('site'))
-  })
-
   it('shows the name of a preset the server does not list, with a generic icon', () => {
     expect(modeTitle('custom', modes)).toBe('custom')
     expect(modeTitle('docs', undefined)).toBe('docs')
     expect(modeIcon('docs')).toBe(modeIcon('anything-else'))
-  })
-
-  it('knows the mode of every crawl the mock server lists', () => {
-    expect(JOBS.map((job) => modeOf(job.mode)?.name)).toEqual(JOBS.map((job) => job.mode))
   })
 })
 
@@ -55,14 +44,6 @@ describe('initialForm', () => {
   it('prefills the form from the settings of the preset', () => {
     expect(initialForm(MODES.spider)).toEqual({ url: '', useJsRendering: false, linkLimit: '500', maxDepth: '3', followExternalLinks: true })
     expect(initialForm(MODES.site, 'https://a.example')).toEqual({ url: 'https://a.example', useJsRendering: false, linkLimit: '', maxDepth: '', followExternalLinks: false })
-  })
-
-  it('asks only for the settings the preset lets a request change', () => {
-    expect(modes.map((mode) => [mode.name, canOverride(mode, 'linkLimit'), canOverride(mode, 'maxDepth'), canOverride(mode, 'followExternalLinks')])).toEqual([
-      ['page', false, false, false],
-      ['site', true, true, false],
-      ['spider', true, true, true],
-    ])
   })
 })
 

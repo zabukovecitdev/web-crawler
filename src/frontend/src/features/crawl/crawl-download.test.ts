@@ -15,6 +15,7 @@ const RESULT: CrawlResult = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('markdownFileName', () => {
@@ -29,10 +30,15 @@ describe('downloadMarkdown', () => {
     const fetchMock = vi.fn((path: string) => Promise.resolve(new Response(path)))
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('document', { createElement: () => link })
-    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() })
+    const revoke = vi.fn()
+    vi.useFakeTimers()
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: revoke })
     await downloadMarkdown(RESULT)
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/pages\/42\/markdown$/)
     expect(link.download).toBe('page-42.md')
     expect(link.click).toHaveBeenCalledOnce()
+    expect(revoke).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(revoke).toHaveBeenCalledWith('blob:x')
   })
 })

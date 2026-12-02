@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import type { CrawlLimits, CrawlModeInfo } from '@/types/api'
 import { NumberField, ToggleField, UrlField } from './ModeFields'
-import { createCrawl, crawlKeys, errorMessage } from './crawl-api'
+import { createCrawl, crawlKeys } from './crawl-api'
 import {
   buildCrawlRequest,
   canOverride,
@@ -19,6 +19,7 @@ import {
   type CrawlForm,
   type FormErrors,
 } from './crawl-modes'
+import { NO_PROBLEMS, mergeErrors, serverProblems } from './crawl-problems'
 
 function useStartCrawl(onDone: () => void) {
   const navigate = useNavigate()
@@ -69,15 +70,19 @@ function ModeExtras(props: ExtraProps) {
   )
 }
 
-type Props = { mode: CrawlModeInfo; limits: CrawlLimits; initialUrl?: string; onBack: () => void; onDone: () => void }
+type Props = { mode: CrawlModeInfo; limits: CrawlLimits; url: string; onBack: (url: string) => void; onDone: () => void }
 
-export function ModeSettingsForm({ mode, limits, initialUrl, onBack, onDone }: Props) {
-  const [form, setForm] = useState<CrawlForm>(() => initialForm(mode, initialUrl))
+export function ModeSettingsForm({ mode, limits, url, onBack, onDone }: Props) {
+  const [form, setForm] = useState<CrawlForm>(() => initialForm(mode, url))
   const [submitted, setSubmitted] = useState(false)
   const start = useStartCrawl(onDone)
   const errors = validateForm(mode, form, limits)
-  const shown = submitted ? errors : { ...errors, url: null }
-  const change = (patch: Partial<CrawlForm>) => setForm({ ...form, ...patch })
+  const server = start.isError ? serverProblems(start.error) : NO_PROBLEMS
+  const shown = submitted ? mergeErrors(errors, server.fields) : { ...errors, url: null }
+  const change = (patch: Partial<CrawlForm>) => {
+    start.reset()
+    setForm({ ...form, ...patch })
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -92,13 +97,13 @@ export function ModeSettingsForm({ mode, limits, initialUrl, onBack, onDone }: P
       <UrlField id="crawl-url" label="URL" hint="Include https://." value={form.url} error={shown.url} disabled={start.isPending} onChange={(url) => change({ url })} />
       <ModeExtras mode={mode} limits={limits} form={form} errors={shown} disabled={start.isPending} onChange={change} />
       <ToggleField id="crawl-js" label="Render JavaScript in a browser (slower)" checked={form.useJsRendering} disabled={start.isPending} onChange={(useJsRendering) => change({ useJsRendering })} />
-      {start.isError ? (
+      {server.rest ? (
         <p role="alert" className="m-0 rounded-md bg-signal-100 p-3 text-[13px] leading-[18px] text-signal-ink">
-          <strong>The crawl was not started.</strong> {errorMessage(start.error)}
+          <strong>The crawl was not started.</strong> {server.rest}
         </p>
       ) : null}
       <DialogFooter className="gap-2 sm:gap-0">
-        <Button type="button" variant="ghost" onClick={onBack} disabled={start.isPending}>
+        <Button type="button" variant="ghost" onClick={() => onBack(form.url)} disabled={start.isPending}>
           Back
         </Button>
         <Button type="submit" disabled={start.isPending}>

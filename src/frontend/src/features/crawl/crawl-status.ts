@@ -46,10 +46,11 @@ function siteView(crawl: CrawlStatus): CrawlView {
 
 function progressView(crawl: CrawlStatus): CrawlView {
   const found = Math.min(crawl.counts.discovered, crawl.limit ?? Infinity)
+  const noun = (count: number) => (count === 1 ? 'link' : 'links')
   if (crawl.limit === null) {
-    return { kind: 'progress', line: `${formatNumber(found)} links`, percent: null }
+    return { kind: 'progress', line: `${formatNumber(found)} ${noun(found)}`, percent: null }
   }
-  return { kind: 'progress', line: `${formatNumber(found)} of ${formatNumber(crawl.limit)} links`, percent: (found / crawl.limit) * 100 }
+  return { kind: 'progress', line: `${formatNumber(found)} of ${formatNumber(crawl.limit)} ${noun(crawl.limit)}`, percent: (found / crawl.limit) * 100 }
 }
 
 export function describeCrawl(crawl: CrawlStatus): CrawlView {

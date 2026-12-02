@@ -17,13 +17,14 @@ export type NewCrawlDialogProps = {
 type BodyProps = {
   query: UseQueryResult<CrawlModes>
   mode: CrawlModeInfo | undefined
-  initialUrl?: string
+  last: CrawlMode | null
+  url: string
   onPick: (name: CrawlMode) => void
-  onBack: () => void
+  onBack: (url: string) => void
   onDone: () => void
 }
 
-function FlowBody({ query, mode, initialUrl, onPick, onBack, onDone }: BodyProps) {
+function FlowBody({ query, mode, last, url, onPick, onBack, onDone }: BodyProps) {
   if (query.isError) {
     return <ErrorState error={query.error} onRetry={() => void query.refetch()} />
   }
@@ -31,17 +32,32 @@ function FlowBody({ query, mode, initialUrl, onPick, onBack, onDone }: BodyProps
     return <LoadingRows rows={3} />
   }
   if (mode) {
-    return <ModeSettingsForm mode={mode} limits={query.data.limits} initialUrl={initialUrl} onBack={onBack} onDone={onDone} />
+    return <ModeSettingsForm mode={mode} limits={query.data.limits} url={url} onBack={onBack} onDone={onDone} />
   }
-  return <ModePicker modes={query.data.modes} onPick={(picked) => onPick(picked.name)} />
+  return <ModePicker modes={query.data.modes} selected={last} onPick={(picked) => onPick(picked.name)} />
 }
 
 type FlowProps = { initialUrl?: string; initialMode?: CrawlMode; onDone: () => void }
 
+function useFlowState(initialUrl: string | undefined, initialMode: CrawlMode | undefined) {
+  const [last, setLast] = useState<CrawlMode | null>(initialMode ?? null)
+  const [inForm, setInForm] = useState(initialMode !== undefined)
+  const [url, setUrl] = useState(initialUrl ?? '')
+  const onPick = (name: CrawlMode) => {
+    setLast(name)
+    setInForm(true)
+  }
+  const onBack = (typed: string) => {
+    setUrl(typed)
+    setInForm(false)
+  }
+  return { last, inForm, url, onPick, onBack }
+}
+
 function NewCrawlFlow({ initialUrl, initialMode, onDone }: FlowProps) {
   const query = useCrawlModes()
-  const [picked, setPicked] = useState<CrawlMode | null>(initialMode ?? null)
-  const mode = query.data?.modes.find((item) => item.name === picked)
+  const { last, inForm, url, onPick, onBack } = useFlowState(initialUrl, initialMode)
+  const mode = inForm ? query.data?.modes.find((item) => item.name === last) : undefined
   return (
     <>
       <DialogHeader className="gap-2 text-left">
@@ -49,7 +65,7 @@ function NewCrawlFlow({ initialUrl, initialMode, onDone }: FlowProps) {
         <DialogTitle className="text-[22px] leading-7 tracking-[-0.01em]">{mode?.title ?? 'Choose a crawl mode'}</DialogTitle>
         <DialogDescription>{mode?.line ?? 'SamoBot always follows the robots.txt of each site.'}</DialogDescription>
       </DialogHeader>
-      <FlowBody query={query} mode={mode} initialUrl={initialUrl} onPick={setPicked} onBack={() => setPicked(null)} onDone={onDone} />
+      <FlowBody query={query} mode={mode} last={last} url={url} onPick={onPick} onBack={onBack} onDone={onDone} />
     </>
   )
 }

@@ -15,6 +15,7 @@ export function UrlField({ id, label, hint, value, error, disabled, onChange }: 
       <Input
         id={id}
         type="url"
+        autoFocus
         autoComplete="url"
         placeholder="https://docs.example.com"
         value={value}

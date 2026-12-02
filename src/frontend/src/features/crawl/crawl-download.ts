@@ -1,6 +1,8 @@
 import { apiFetchResponse } from '@/lib/api'
 import type { CrawlResult } from '@/types/api'
 
+const REVOKE_DELAY_MS = 10_000
+
 export function markdownFileName(pageId: number): string {
   return `page-${pageId}.md`
 }
@@ -12,5 +14,5 @@ export async function downloadMarkdown(result: CrawlResult): Promise<void> {
   link.href = url
   link.download = markdownFileName(result.pageId)
   link.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
 }

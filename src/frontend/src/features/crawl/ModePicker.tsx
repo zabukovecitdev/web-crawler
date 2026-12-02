@@ -2,10 +2,10 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import type { CrawlModeInfo } from '@/types/api'
 import { modeIcon, nextModeIndex } from './crawl-modes'
 
-type Props = { modes: CrawlModeInfo[]; onPick: (mode: CrawlModeInfo) => void }
+type Props = { modes: CrawlModeInfo[]; selected?: string | null; onPick: (mode: CrawlModeInfo) => void }
 
-export function ModePicker({ modes, onPick }: Props) {
-  const [active, setActive] = useState(0)
+export function ModePicker({ modes, selected, onPick }: Props) {
+  const [active, setActive] = useState(() => Math.max(0, modes.findIndex((mode) => mode.name === selected)))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
 
   const onKeyDown = (event: KeyboardEvent, index: number) => {
