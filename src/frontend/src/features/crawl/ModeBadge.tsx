@@ -1,12 +1,14 @@
 import { Badge } from '@/components/ui/badge'
-import { modeInfo, modeLabel } from './crawl-modes'
+import { modeIcon, modeTitle } from './crawl-modes'
+import { useCrawlModes } from './useCrawlModes'
 
 export function ModeBadge({ mode }: { mode: string }) {
-  const Icon = modeInfo(mode)?.icon
+  const modes = useCrawlModes()
+  const Icon = modeIcon(mode)
   return (
     <Badge variant="outline">
-      {Icon ? <Icon aria-hidden className="h-3.5 w-3.5" /> : null}
-      {modeLabel(mode)}
+      <Icon aria-hidden className="h-3.5 w-3.5" />
+      {modeTitle(mode, modes.data?.modes)}
     </Badge>
   )
 }

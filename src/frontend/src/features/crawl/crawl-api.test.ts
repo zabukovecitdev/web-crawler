@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createCrawl, fetchCrawlStatus } from './crawl-api'
+import { createCrawl, fetchCrawlModes, fetchCrawlStatus } from './crawl-api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -18,10 +18,23 @@ describe('createCrawl', () => {
     expect(init.body).toBe(JSON.stringify(request))
   })
 
-  it('shows the problem detail when the server answers 400', async () => {
-    const problem = { title: 'Invalid crawl', detail: 'Seed URLs must use http or https.', status: 400 }
+  it('shows every field problem of a validation answer together', async () => {
+    const errors = { url: ['Seed URL 1: only http and https URLs are allowed.'], linkLimit: ['The linkLimit cannot be changed in the page mode.'] }
+    const problem = { title: 'One or more validation errors occurred.', status: 400, errors }
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json(problem, { status: 400 })))
-    await expect(createCrawl({ mode: 'site', url: 'ftp://x', useJsRendering: false })).rejects.toThrow('Seed URLs must use http or https.')
+    await expect(createCrawl({ mode: 'page', url: 'ftp://x', useJsRendering: false })).rejects.toThrow(
+      'Seed URL 1: only http and https URLs are allowed. The linkLimit cannot be changed in the page mode.',
+    )
+  })
+})
+
+describe('fetchCrawlModes', () => {
+  it('reads the limits and the modes of the server', async () => {
+    const modes = { limits: { maxUrlsPerJob: 50_000, maxLinkLimit: 10_000, maxDepth: 10 }, modes: [] }
+    const fetchMock = vi.fn(() => Promise.resolve(Response.json(modes)))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchCrawlModes()).resolves.toEqual(modes)
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toMatch(/\/api\/v1\/crawl-modes$/)
   })
 })
 

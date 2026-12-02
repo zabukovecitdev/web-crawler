@@ -1,30 +1,61 @@
-import { FileText, Map, Network, type LucideIcon } from 'lucide-react'
+import { FileText, Globe, Map, Network, type LucideIcon } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
-import type { CrawlMode, CreateCrawlRequest } from '@/types/api'
+import type { CrawlLimits, CrawlModeInfo, CrawlOverridable, CreateCrawlRequest } from '@/types/api'
 
-export type ModeInfo = { mode: CrawlMode; icon: LucideIcon; title: string; line: string; submit: string }
+const ICONS: Record<string, LucideIcon> = { page: FileText, site: Map, spider: Network }
 
-export const CRAWL_MODES: ModeInfo[] = [
-  { mode: 'page', icon: FileText, title: 'Single page', line: 'Fetch one page and get it as Markdown.', submit: 'Get page' },
-  { mode: 'site', icon: Map, title: 'Whole site', line: 'Index every page of one site, starting from its sitemap.', submit: 'Index site' },
-  { mode: 'spider', icon: Network, title: 'Spider', line: 'Follow links outward, up to a limit.', submit: 'Start spider' },
-]
-
-export function modeInfo(mode: string): ModeInfo | undefined {
-  return CRAWL_MODES.find((info) => info.mode === mode)
+export function modeIcon(name: string): LucideIcon {
+  return ICONS[name] ?? Globe
 }
 
-export function modeLabel(mode: string): string {
-  return modeInfo(mode)?.title ?? mode.charAt(0).toUpperCase() + mode.slice(1)
+export function modeTitle(name: string, modes: CrawlModeInfo[] | undefined): string {
+  const title = modes?.find((mode) => mode.name === name)?.title
+  return title ? title : name
 }
 
-export const LINK_LIMIT = { min: 1, max: 10_000 }
-export const DEPTH = { min: 1, max: 10 }
+export type CrawlForm = { url: string; useJsRendering: boolean; linkLimit: string; maxDepth: string; followExternalLinks: boolean }
+export type FormErrors = { url: string | null; linkLimit: string | null; maxDepth: string | null }
 
-export type CrawlSettings = { url: string; useJsRendering: boolean; linkLimit: string; maxDepth: string }
-export type SettingsErrors = { url: string | null; linkLimit: string | null; maxDepth: string | null }
+const numberText = (value: number | null): string => (value === null ? '' : String(value))
 
-export const DEFAULT_SETTINGS: CrawlSettings = { url: '', useJsRendering: false, linkLimit: '500', maxDepth: '3' }
+export function canOverride(mode: CrawlModeInfo, name: CrawlOverridable): boolean {
+  return mode.overridable.includes(name)
+}
+
+export function initialForm(mode: CrawlModeInfo, url = ''): CrawlForm {
+  const { settings } = mode
+  return {
+    url,
+    useJsRendering: false,
+    linkLimit: numberText(settings.maxUrls),
+    maxDepth: numberText(settings.maxDepth),
+    followExternalLinks: settings.followExternalLinks,
+  }
+}
+
+export function settingsNote(mode: CrawlModeInfo, limits: CrawlLimits): string | null {
+  const { settings } = mode
+  if (settings.result === 'page') {
+    return null
+  }
+  const stays = settings.followExternalLinks ? '' : 'Stays on this host.'
+  const stops = settings.maxUrls === null ? `Stops at ${formatNumber(limits.maxUrlsPerJob)} pages.` : ''
+  return [stays, stops].filter((part) => part !== '').join(' ') || null
+}
+
+export function hasNumberFields(mode: CrawlModeInfo): boolean {
+  return canOverride(mode, 'linkLimit') || canOverride(mode, 'maxDepth')
+}
+
+export function limitHint(mode: CrawlModeInfo, limits: CrawlLimits): string {
+  const range = `${formatNumber(1)} to ${formatNumber(limits.maxLinkLimit)}`
+  return mode.settings.maxUrls === null ? `Leave empty for the limit of the server. Otherwise ${range}.` : `Stops after this many links, ${range}.`
+}
+
+export function depthHint(mode: CrawlModeInfo, limits: CrawlLimits): string {
+  const range = `${formatNumber(0)} to ${formatNumber(limits.maxDepth)}`
+  return mode.settings.maxDepth === null ? `Leave empty for no depth limit. Otherwise ${range}.` : `Links away from the first page, ${range}.`
+}
 
 export function validateUrl(value: string): string | null {
   const text = value.trim()
@@ -39,28 +70,54 @@ export function validateUrl(value: string): string | null {
   }
 }
 
-function validateRange(value: string, label: string, range: { min: number; max: number }): string | null {
+type Range = { min: number; max: number }
+
+function validateNumber(value: string, label: string, range: Range, initial: number | null): string | null {
+  if (value.trim() === '' && initial === null) {
+    return null
+  }
   const number = Number(value)
   const valid = value.trim() !== '' && Number.isInteger(number) && number >= range.min && number <= range.max
   return valid ? null : `${label} must be a whole number from ${formatNumber(range.min)} to ${formatNumber(range.max)}.`
 }
 
-export function validateSettings(mode: CrawlMode, settings: CrawlSettings): SettingsErrors {
-  const spider = mode === 'spider'
+export function validateForm(mode: CrawlModeInfo, form: CrawlForm, limits: CrawlLimits): FormErrors {
+  const { settings } = mode
+  const linkLimit = { min: 1, max: limits.maxLinkLimit }
+  const depth = { min: 0, max: limits.maxDepth }
   return {
-    url: validateUrl(settings.url),
-    linkLimit: spider ? validateRange(settings.linkLimit, 'Link limit', LINK_LIMIT) : null,
-    maxDepth: spider ? validateRange(settings.maxDepth, 'Depth', DEPTH) : null,
+    url: validateUrl(form.url),
+    linkLimit: canOverride(mode, 'linkLimit') ? validateNumber(form.linkLimit, 'Link limit', linkLimit, settings.maxUrls) : null,
+    maxDepth: canOverride(mode, 'maxDepth') ? validateNumber(form.maxDepth, 'Depth', depth, settings.maxDepth) : null,
   }
 }
 
-export function hasErrors(errors: SettingsErrors): boolean {
+export function hasErrors(errors: FormErrors): boolean {
   return Object.values(errors).some((error) => error !== null)
 }
 
-export function buildCrawlRequest(mode: CrawlMode, settings: CrawlSettings): CreateCrawlRequest {
-  const request: CreateCrawlRequest = { mode, url: settings.url.trim(), useJsRendering: settings.useJsRendering }
-  return mode === 'spider' ? { ...request, linkLimit: Number(settings.linkLimit), maxDepth: Number(settings.maxDepth) } : request
+function changedNumber(allowed: boolean, value: string, initial: number | null): number | undefined {
+  if (!allowed || value.trim() === '') {
+    return undefined
+  }
+  const number = Number(value)
+  return number === initial ? undefined : number
+}
+
+function changedFlag(allowed: boolean, value: boolean, initial: boolean): boolean | undefined {
+  return allowed && value !== initial ? value : undefined
+}
+
+export function buildCrawlRequest(mode: CrawlModeInfo, form: CrawlForm): CreateCrawlRequest {
+  const { settings } = mode
+  return {
+    mode: mode.name,
+    url: form.url.trim(),
+    useJsRendering: form.useJsRendering,
+    linkLimit: changedNumber(canOverride(mode, 'linkLimit'), form.linkLimit, settings.maxUrls),
+    maxDepth: changedNumber(canOverride(mode, 'maxDepth'), form.maxDepth, settings.maxDepth),
+    followExternalLinks: changedFlag(canOverride(mode, 'followExternalLinks'), form.followExternalLinks, settings.followExternalLinks),
+  }
 }
 
 const ARROW_STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }

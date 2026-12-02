@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { jobSettings } from '@/mocks/data/crawlModes'
 import type { CrawlResult, CrawlStatus } from '@/types/api'
 import { formatNumber } from '@/lib/format'
 import { describeCrawl, nextPoll, parseRetryAfter } from './crawl-status'
@@ -27,6 +28,7 @@ function crawl(mode: string, patch: Partial<CrawlStatus> = {}): CrawlStatus {
     completedAt: null,
     counts: { discovered: 0, fetched: 0, stored: 0, indexed: 0, failed: 0, skipped: 0 },
     limit: null,
+    settings: jobSettings(mode, null, null),
     sitemap: null,
     result: null,
     error: null,
@@ -70,8 +72,8 @@ describe('describeCrawl for a whole site', () => {
     expect(view).toEqual({ kind: 'site', line: 'No sitemap; following links' })
   })
 
-  it('shows nothing before the sitemaps are read', () => {
-    expect(describeCrawl(crawl('site'))).toEqual({ kind: 'site', line: '' })
+  it('shows the sitemap line of a site crawl that has not been seeded yet', () => {
+    expect(describeCrawl(crawl('site', { status: 'discovering' }))).toEqual({ kind: 'site', line: 'Reading sitemaps…' })
   })
 
   it('shows the page limit the server reports', () => {
@@ -79,32 +81,49 @@ describe('describeCrawl for a whole site', () => {
     expect(view).toEqual({ kind: 'site', line: `Sitemap: ${formatNumber(1240)} URLs · Stops at ${formatNumber(50_000)} pages` })
   })
 
-  it('shows the page limit before the sitemaps are read', () => {
-    expect(describeCrawl(crawl('site', { limit: 777 }))).toEqual({ kind: 'site', line: 'Stops at 777 pages' })
+  it('shows the page limit while the sitemaps are read', () => {
+    expect(describeCrawl(crawl('site', { status: 'discovering', limit: 777 }))).toEqual({ kind: 'site', line: 'Reading sitemaps… · Stops at 777 pages' })
   })
 })
 
-describe('describeCrawl for a spider', () => {
+describe('describeCrawl for a crawl that shows its progress', () => {
   it('shows the links found against the limit', () => {
     const view = describeCrawl(crawl('spider', { limit: 500, counts: { ...crawl('spider').counts, discovered: 312 } }))
-    expect(view).toEqual({ kind: 'spider', line: '312 of 500 links', percent: 62.4 })
+    expect(view).toEqual({ kind: 'progress', line: '312 of 500 links', percent: 62.4 })
   })
 
   it('never shows more than the limit', () => {
     const view = describeCrawl(crawl('spider', { limit: 500, counts: { ...crawl('spider').counts, discovered: 530 } }))
-    expect(view).toEqual({ kind: 'spider', line: '500 of 500 links', percent: 100 })
+    expect(view).toEqual({ kind: 'progress', line: '500 of 500 links', percent: 100 })
   })
 
   it('shows only the count when there is no limit', () => {
     const view = describeCrawl(crawl('spider', { counts: { ...crawl('spider').counts, discovered: 7 } }))
-    expect(view).toEqual({ kind: 'spider', line: '7 links', percent: null })
+    expect(view).toEqual({ kind: 'progress', line: '7 links', percent: null })
   })
 })
 
-describe('describeCrawl for a mode with no view of its own', () => {
-  it.each(['custom', 'docs'])('shows the progress of %s like a spider', (mode) => {
+describe('describeCrawl picks the view from the data and not from the name of the mode', () => {
+  it.each(['custom', 'docs'])('shows the progress of %s', (mode) => {
     const view = describeCrawl(crawl(mode, { limit: 100, counts: { ...crawl(mode).counts, discovered: 25 } }))
-    expect(view).toEqual({ kind: 'spider', line: '25 of 100 links', percent: 25 })
+    expect(view).toEqual({ kind: 'progress', line: '25 of 100 links', percent: 25 })
+  })
+})
+
+describe('describeCrawl by the data of the status', () => {
+  const asPage = { ...jobSettings('page', null, null) }
+
+  it('shows the page view for any mode whose settings show a page', () => {
+    expect(describeCrawl(crawl('docs', { settings: asPage }))).toEqual({ kind: 'page-pending' })
+  })
+
+  it('shows the result card as soon as there is a result', () => {
+    const view = describeCrawl(crawl('docs', { status: 'completed', done: true, result: RESULT }))
+    expect(view).toEqual({ kind: 'page-result', result: RESULT })
+  })
+
+  it('shows the sitemap line when the status has a sitemap, whatever the mode is called', () => {
+    expect(describeCrawl(crawl('docs', { sitemap: { found: true, urls: 5 } }))).toEqual({ kind: 'site', line: `Sitemap: ${formatNumber(5)} URLs` })
   })
 })
 

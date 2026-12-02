@@ -5,14 +5,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { CrawlJobAction, CrawlJobStatus } from '@/types/api'
 import { crawlKeys, errorMessage, sendAction } from './crawl-api'
 
-type Props = { jobId: number; host: string; status: CrawlJobStatus }
+type Props = { jobId: number; token: string; host: string; status: CrawlJobStatus }
 
-function useJobAction(jobId: number) {
+function useJobAction(jobId: number, token: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (action: CrawlJobAction) => sendAction(jobId, action),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: crawlKeys.job(jobId) })
+      void queryClient.invalidateQueries({ queryKey: crawlKeys.status(token) })
       void queryClient.invalidateQueries({ queryKey: crawlKeys.jobs })
     },
   })
@@ -43,9 +44,9 @@ function CancelDialog({ host, open, busy, onOpenChange, onConfirm }: CancelProps
   )
 }
 
-export function CrawlActions({ jobId, host, status }: Props) {
+export function CrawlActions({ jobId, token, host, status }: Props) {
   const [confirming, setConfirming] = useState(false)
-  const action = useJobAction(jobId)
+  const action = useJobAction(jobId, token)
   const paused = status === 'Paused'
   const run = (next: CrawlJobAction) => action.mutate(next, { onSuccess: () => setConfirming(false) })
 
@@ -69,8 +70,8 @@ export function CrawlActions({ jobId, host, status }: Props) {
   )
 }
 
-export function ReprocessAction({ jobId }: { jobId: number }) {
-  const action = useJobAction(jobId)
+export function ReprocessAction({ jobId, token }: { jobId: number; token: string }) {
+  const action = useJobAction(jobId, token)
 
   return (
     <div className="flex flex-wrap items-center gap-3">

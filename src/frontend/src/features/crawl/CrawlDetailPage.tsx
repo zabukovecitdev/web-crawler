@@ -42,8 +42,8 @@ function CrawlHeader({ job, progress, live }: HeaderProps) {
         {live}
       </div>
       <div className="flex flex-wrap items-start justify-end gap-3">
-        {isFinished(progress.status) ? null : <CrawlActions jobId={job.id} host={job.host} status={progress.status} />}
-        {progress.status === 'Completed' ? <ReprocessAction jobId={job.id} /> : null}
+        {isFinished(progress.status) ? null : <CrawlActions jobId={job.id} token={job.token} host={job.host} status={progress.status} />}
+        {progress.status === 'Completed' ? <ReprocessAction jobId={job.id} token={job.token} /> : null}
         <RecrawlActions job={job} />
       </div>
     </div>
@@ -70,7 +70,7 @@ function CrawlDetail({ jobId }: { jobId: number }) {
   return (
     <div className="flex flex-col gap-6">
       <CrawlHeader job={job.data} progress={progress} live={live} />
-      <CrawlModeSection token={job.data.token} />
+      <CrawlModeSection token={job.data.token} paused={progress.status === 'Paused'} />
       {finished ? <FinalSummary progress={progress} host={job.data.host} elapsed={elapsedOf(progress, endedAt)} /> : null}
       <Panel title="Progress" kicker="What happened so far">
         <JobSteps job={{ ...job.data, status: progress.status }} />

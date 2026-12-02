@@ -36,12 +36,12 @@ function ViewBody({ crawl, view }: { crawl: CrawlStatus; view: CrawlView }) {
       return <p className="m-0 text-[13px] text-muted-foreground">Fetching the page…</p>
     case 'site':
       return view.line ? <p className="m-0 text-[13px] text-muted-foreground">{view.line}</p> : null
-    case 'spider':
-      return <SpiderProgress line={view.line} percent={view.percent} />
+    case 'progress':
+      return <ProgressLine line={view.line} percent={view.percent} />
   }
 }
 
-function SpiderProgress({ line, percent }: { line: string; percent: number | null }) {
+function ProgressLine({ line, percent }: { line: string; percent: number | null }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="m-0 text-[13px] text-muted-foreground">{line}</p>
@@ -50,8 +50,8 @@ function SpiderProgress({ line, percent }: { line: string; percent: number | nul
   )
 }
 
-export function CrawlModeSection({ token }: { token: string }) {
-  const status = useCrawlStatus(token)
+export function CrawlModeSection({ token, paused }: { token: string; paused: boolean }) {
+  const status = useCrawlStatus(token, paused)
   if (status.isError) {
     return <ErrorState error={status.error} onRetry={() => void status.refetch()} />
   }

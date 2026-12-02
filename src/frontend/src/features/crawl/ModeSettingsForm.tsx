@@ -3,11 +3,22 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { formatNumber } from '@/lib/format'
-import type { CrawlMode } from '@/types/api'
-import { NumberField, RenderingToggle, UrlField } from './ModeFields'
+import type { CrawlLimits, CrawlModeInfo } from '@/types/api'
+import { NumberField, ToggleField, UrlField } from './ModeFields'
 import { createCrawl, crawlKeys, errorMessage } from './crawl-api'
-import { buildCrawlRequest, DEFAULT_SETTINGS, DEPTH, hasErrors, LINK_LIMIT, modeInfo, validateSettings, type CrawlSettings, type SettingsErrors } from './crawl-modes'
+import {
+  buildCrawlRequest,
+  canOverride,
+  depthHint,
+  hasErrors,
+  hasNumberFields,
+  initialForm,
+  limitHint,
+  settingsNote,
+  validateForm,
+  type CrawlForm,
+  type FormErrors,
+} from './crawl-modes'
 
 function useStartCrawl(onDone: () => void) {
   const navigate = useNavigate()
@@ -22,45 +33,65 @@ function useStartCrawl(onDone: () => void) {
   })
 }
 
-type ExtraProps = { mode: CrawlMode; settings: CrawlSettings; errors: SettingsErrors; disabled: boolean; onChange: (patch: Partial<CrawlSettings>) => void }
+type ExtraProps = {
+  mode: CrawlModeInfo
+  limits: CrawlLimits
+  form: CrawlForm
+  errors: FormErrors
+  disabled: boolean
+  onChange: (patch: Partial<CrawlForm>) => void
+}
 
-function ModeExtras({ mode, settings, errors, disabled, onChange }: ExtraProps) {
-  if (mode === 'site') {
-    return <p className="m-0 text-[13px] text-muted-foreground">Stays on this host. Stops at the page limit of the server.</p>
-  }
-  if (mode === 'page') {
-    return null
-  }
+function NumberFields({ mode, limits, form, errors, disabled, onChange }: ExtraProps) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <NumberField id="crawl-limit" label="Link limit" hint={`Stops after this many links, ${formatNumber(LINK_LIMIT.min)} to ${formatNumber(LINK_LIMIT.max)}.`} value={settings.linkLimit} error={errors.linkLimit} disabled={disabled} onChange={(linkLimit) => onChange({ linkLimit })} />
-      <NumberField id="crawl-depth" label="Depth" hint={`Links away from the first page, ${DEPTH.min} to ${DEPTH.max}.`} value={settings.maxDepth} error={errors.maxDepth} disabled={disabled} onChange={(maxDepth) => onChange({ maxDepth })} />
+      {canOverride(mode, 'linkLimit') ? (
+        <NumberField id="crawl-limit" label="Link limit" hint={limitHint(mode, limits)} value={form.linkLimit} error={errors.linkLimit} disabled={disabled} onChange={(linkLimit) => onChange({ linkLimit })} />
+      ) : null}
+      {canOverride(mode, 'maxDepth') ? (
+        <NumberField id="crawl-depth" label="Depth" hint={depthHint(mode, limits)} value={form.maxDepth} error={errors.maxDepth} disabled={disabled} onChange={(maxDepth) => onChange({ maxDepth })} />
+      ) : null}
     </div>
   )
 }
 
-type Props = { mode: CrawlMode; initialUrl?: string; onBack: () => void; onDone: () => void }
+function ModeExtras(props: ExtraProps) {
+  const { mode, limits, form, disabled, onChange } = props
+  const note = settingsNote(mode, limits)
+  return (
+    <>
+      {note ? <p className="m-0 text-[13px] text-muted-foreground">{note}</p> : null}
+      {hasNumberFields(mode) ? <NumberFields {...props} /> : null}
+      {canOverride(mode, 'followExternalLinks') ? (
+        <ToggleField id="crawl-external" label="Follow links to other sites" checked={form.followExternalLinks} disabled={disabled} onChange={(followExternalLinks) => onChange({ followExternalLinks })} />
+      ) : null}
+    </>
+  )
+}
 
-export function ModeSettingsForm({ mode, initialUrl, onBack, onDone }: Props) {
-  const [settings, setSettings] = useState<CrawlSettings>({ ...DEFAULT_SETTINGS, url: initialUrl ?? '' })
+type Props = { mode: CrawlModeInfo; limits: CrawlLimits; initialUrl?: string; onBack: () => void; onDone: () => void }
+
+export function ModeSettingsForm({ mode, limits, initialUrl, onBack, onDone }: Props) {
+  const [form, setForm] = useState<CrawlForm>(() => initialForm(mode, initialUrl))
   const [submitted, setSubmitted] = useState(false)
   const start = useStartCrawl(onDone)
-  const errors = validateSettings(mode, settings)
-  const shown = submitted ? errors : { url: null, linkLimit: errors.linkLimit, maxDepth: errors.maxDepth }
+  const errors = validateForm(mode, form, limits)
+  const shown = submitted ? errors : { ...errors, url: null }
+  const change = (patch: Partial<CrawlForm>) => setForm({ ...form, ...patch })
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setSubmitted(true)
     if (!hasErrors(errors)) {
-      start.mutate(buildCrawlRequest(mode, settings))
+      start.mutate(buildCrawlRequest(mode, form))
     }
   }
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-5">
-      <UrlField id="crawl-url" label="URL" hint="Include https://." value={settings.url} error={shown.url} disabled={start.isPending} onChange={(url) => setSettings({ ...settings, url })} />
-      <ModeExtras mode={mode} settings={settings} errors={shown} disabled={start.isPending} onChange={(patch) => setSettings({ ...settings, ...patch })} />
-      <RenderingToggle checked={settings.useJsRendering} disabled={start.isPending} onChange={(useJsRendering) => setSettings({ ...settings, useJsRendering })} />
+      <UrlField id="crawl-url" label="URL" hint="Include https://." value={form.url} error={shown.url} disabled={start.isPending} onChange={(url) => change({ url })} />
+      <ModeExtras mode={mode} limits={limits} form={form} errors={shown} disabled={start.isPending} onChange={change} />
+      <ToggleField id="crawl-js" label="Render JavaScript in a browser (slower)" checked={form.useJsRendering} disabled={start.isPending} onChange={(useJsRendering) => change({ useJsRendering })} />
       {start.isError ? (
         <p role="alert" className="m-0 rounded-md bg-signal-100 p-3 text-[13px] leading-[18px] text-signal-ink">
           <strong>The crawl was not started.</strong> {errorMessage(start.error)}
@@ -71,7 +102,7 @@ export function ModeSettingsForm({ mode, initialUrl, onBack, onDone }: Props) {
           Back
         </Button>
         <Button type="submit" disabled={start.isPending}>
-          {start.isPending ? 'Starting…' : modeInfo(mode)?.submit}
+          {start.isPending ? 'Starting…' : 'Start crawl'}
         </Button>
       </DialogFooter>
     </form>

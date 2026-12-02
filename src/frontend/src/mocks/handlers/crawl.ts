@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
-import type { CrawlJobAction, CrawlJobDto, CreateCrawlJobRequest } from '@/types/api'
+import type { CrawlJobAction, CrawlJobDto, CrawlSettings, CreateCrawlJobRequest } from '@/types/api'
 import { JOBS, NO_LINKS, progressOf, recentEvents } from '../data/crawl'
+import { LEGACY_SETTINGS } from '../data/crawlModes'
 import { ago, json, noContent, notFound } from '../util'
 
 const STATUS_AFTER: Record<CrawlJobAction, CrawlJobDto['status']> = {
@@ -16,17 +17,19 @@ function findJob(id: unknown): CrawlJobDto | undefined {
   return JOBS.find((job) => job.id === Number(id))
 }
 
-export function createJob(request: CreateCrawlJobRequest): CrawlJobDto {
+export function createJob(request: CreateCrawlJobRequest, mode = 'custom', preset?: CrawlSettings): CrawlJobDto {
   const [seed] = request.seedUrls
+  const settings = preset ?? { ...LEGACY_SETTINGS, maxDepth: request.maxDepth ?? 5, maxUrls: request.maxUrls ?? 5000 }
   const job: CrawlJobDto = {
     id: Math.max(...JOBS.map((j) => j.id)) + 1,
     token: crypto.randomUUID(),
-    mode: 'custom',
+    mode,
     status: request.startImmediately ? 'Running' : 'Draft',
     host: new URL(seed).host,
     seedUrls: request.seedUrls,
-    maxDepth: request.maxDepth ?? 5,
-    maxUrls: request.maxUrls ?? 5000,
+    maxDepth: settings.maxDepth,
+    maxUrls: settings.maxUrls,
+    settings,
     useJsRendering: request.useJsRendering ?? false,
     createdAt: ago(0),
     startedAt: request.startImmediately ? ago(0) : null,
@@ -51,8 +54,9 @@ export function seedProblem(seed: string | undefined): string | null {
   }
 }
 
-export function badRequest(detail: string): Response {
-  return HttpResponse.json({ title: 'Invalid crawl job', detail, status: 400 }, { status: 400 })
+export function validationProblem(errors: Record<string, string[]>): Response {
+  const body = { type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1', title: 'One or more validation errors occurred.', status: 400, errors }
+  return HttpResponse.json(body, { status: 400 })
 }
 
 export const crawlHandlers = [
@@ -63,7 +67,7 @@ export const crawlHandlers = [
   http.post('*/api/v1/crawl-jobs', async ({ request }) => {
     const body = (await request.json()) as CreateCrawlJobRequest
     const problem = seedProblem(body.seedUrls?.[0])
-    return problem ? badRequest(problem) : json(createJob(body), 201)
+    return problem ? validationProblem({ seedUrls: [problem] }) : json(createJob(body), 201)
   }),
   http.get('*/api/v1/crawl-jobs/:id', ({ params }) => {
     const job = findJob(params.id)

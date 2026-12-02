@@ -17,8 +17,10 @@ function ratioOf(job: CrawlJobDto): number {
   return Math.min((Date.now() - since) / PROGRESS_MS, 1)
 }
 
+const showsPage = (job: CrawlJobDto): boolean => job.settings.result === 'page'
+
 function failureOf(job: CrawlJobDto): string | null {
-  if (job.mode === 'page' && job.host.startsWith('blocked')) {
+  if (showsPage(job) && job.host.startsWith('blocked')) {
     return 'robots.txt disallows this page'
   }
   return null
@@ -34,7 +36,7 @@ function wordOf(job: CrawlJobDto, ratio: number): CrawlStatusWord {
   if (ratio < 0.2) {
     return 'queued'
   }
-  return job.mode === 'site' && ratio < 0.5 ? 'discovering' : 'running'
+  return job.settings.seedFromSitemap && ratio < 0.5 ? 'discovering' : 'running'
 }
 
 function resultOf(job: CrawlJobDto): CrawlResult {
@@ -51,16 +53,16 @@ function resultOf(job: CrawlJobDto): CrawlResult {
 }
 
 function discoveredOf(job: CrawlJobDto, ratio: number): number {
-  const totals = new Map([['page', 1], ['site', SITE_URLS]])
-  return Math.round((totals.get(job.mode) ?? job.maxUrls ?? 500) * ratio)
+  const total = showsPage(job) ? 1 : job.settings.seedFromSitemap ? SITE_URLS : (job.maxUrls ?? 500)
+  return Math.round(total * ratio)
 }
 
 function modeParts(job: CrawlJobDto, ratio: number, status: CrawlStatusWord): Pick<CrawlStatus, 'limit' | 'sitemap' | 'result'> {
-  const site = job.mode === 'site' && ratio >= 0.5
+  const site = job.settings.seedFromSitemap && ratio >= 0.5
   return {
-    limit: job.mode === 'page' ? null : (job.maxUrls ?? SITE_LIMIT),
+    limit: showsPage(job) ? null : (job.maxUrls ?? SITE_LIMIT),
     sitemap: site ? { found: !job.host.startsWith('nositemap'), urls: SITE_URLS } : null,
-    result: job.mode === 'page' && status === 'completed' ? resultOf(job) : null,
+    result: showsPage(job) && status === 'completed' ? resultOf(job) : null,
   }
 }
 
@@ -80,6 +82,7 @@ export function crawlStatusOf(job: CrawlJobDto): CrawlStatus {
     startedAt: job.startedAt,
     completedAt: done ? new Date().toISOString() : null,
     counts: { discovered, fetched: discovered, stored: discovered, indexed: discovered, failed: 0, skipped: 0 },
+    settings: job.settings,
     ...modeParts(job, ratio, status),
     error: failureOf(job),
   }

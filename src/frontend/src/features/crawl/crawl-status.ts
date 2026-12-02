@@ -8,7 +8,7 @@ export type CrawlView =
   | { kind: 'page-result'; result: CrawlResult }
   | { kind: 'page-failed'; error: string }
   | { kind: 'site'; line: string }
-  | { kind: 'spider'; line: string; percent: number | null }
+  | { kind: 'progress'; line: string; percent: number | null }
 
 const DEFAULT_RETRY_MS = 2000
 const DEFAULT_ERROR = 'The crawl did not finish.'
@@ -44,20 +44,17 @@ function siteView(crawl: CrawlStatus): CrawlView {
   return { kind: 'site', line: [sitemapLine(crawl), limit].filter(Boolean).join(' · ') }
 }
 
-function spiderView(crawl: CrawlStatus): CrawlView {
+function progressView(crawl: CrawlStatus): CrawlView {
   const found = Math.min(crawl.counts.discovered, crawl.limit ?? Infinity)
   if (crawl.limit === null) {
-    return { kind: 'spider', line: `${formatNumber(found)} links`, percent: null }
+    return { kind: 'progress', line: `${formatNumber(found)} links`, percent: null }
   }
-  return { kind: 'spider', line: `${formatNumber(found)} of ${formatNumber(crawl.limit)} links`, percent: (found / crawl.limit) * 100 }
+  return { kind: 'progress', line: `${formatNumber(found)} of ${formatNumber(crawl.limit)} links`, percent: (found / crawl.limit) * 100 }
 }
 
-const VIEWS = new Map<string, (crawl: CrawlStatus) => CrawlView>([
-  ['page', pageView],
-  ['site', siteView],
-  ['spider', spiderView],
-])
-
 export function describeCrawl(crawl: CrawlStatus): CrawlView {
-  return (VIEWS.get(crawl.mode) ?? spiderView)(crawl)
+  if (crawl.result || crawl.settings.result === 'page') {
+    return pageView(crawl)
+  }
+  return crawl.sitemap || crawl.status === 'discovering' ? siteView(crawl) : progressView(crawl)
 }

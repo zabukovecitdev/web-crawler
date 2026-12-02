@@ -1,35 +1,40 @@
 import { describe, expect, it } from 'vitest'
+import { CRAWL_MODES, modeOf } from '@/mocks/data/crawlModes'
 import { JOBS } from '@/mocks/data/crawl'
-import type { CrawlMode } from '@/types/api'
-import { buildCrawlRequest, CRAWL_MODES, DEFAULT_SETTINGS, hasErrors, modeInfo, modeLabel, nextModeIndex, validateSettings, validateUrl, type CrawlSettings } from './crawl-modes'
+import { formatNumber } from '@/lib/format'
+import type { CrawlModeInfo } from '@/types/api'
+import {
+  buildCrawlRequest,
+  canOverride,
+  hasErrors,
+  initialForm,
+  modeIcon,
+  modeTitle,
+  nextModeIndex,
+  settingsNote,
+  validateForm,
+  validateUrl,
+  type CrawlForm,
+} from './crawl-modes'
 
-const settings = (patch: Partial<CrawlSettings> = {}): CrawlSettings => ({ ...DEFAULT_SETTINGS, url: ' https://example.com/ ', ...patch })
+const { limits, modes } = CRAWL_MODES
+const MODES = Object.fromEntries(modes.map((mode) => [mode.name, mode])) as Record<string, CrawlModeInfo>
+const form = (mode: CrawlModeInfo, patch: Partial<CrawlForm> = {}): CrawlForm => ({ ...initialForm(mode, ' https://example.com/ '), ...patch })
 
 describe('mode metadata', () => {
-  it('lists the three modes in order with their submit labels', () => {
-    expect(CRAWL_MODES.map((info) => [info.mode, info.title, info.submit])).toEqual([
-      ['page', 'Single page', 'Get page'],
-      ['site', 'Whole site', 'Index site'],
-      ['spider', 'Spider', 'Start spider'],
-    ])
+  it('takes the titles from the server and the icons from a map by name', () => {
+    expect(modeTitle('site', modes)).toBe('Whole site')
+    expect(modeIcon('page')).not.toBe(modeIcon('site'))
   })
 
-  it.each(['page', 'site', 'spider'] as const)('maps the server value %s to its own mode', (mode) => {
-    expect(modeInfo(mode)?.mode).toBe(mode)
-  })
-
-  it('does not fall back to another mode for a value it does not know', () => {
-    expect(modeInfo('Spider' as CrawlMode)).toBeUndefined()
-  })
-
-  it('labels a preset the dashboard has no card for with its own name', () => {
-    expect(modeLabel('custom')).toBe('Custom')
-    expect(modeLabel('docs')).toBe('Docs')
-    expect(modeLabel('site')).toBe('Whole site')
+  it('shows the name of a preset the server does not list, with a generic icon', () => {
+    expect(modeTitle('custom', modes)).toBe('custom')
+    expect(modeTitle('docs', undefined)).toBe('docs')
+    expect(modeIcon('docs')).toBe(modeIcon('anything-else'))
   })
 
   it('knows the mode of every crawl the mock server lists', () => {
-    expect(JOBS.map((job) => modeInfo(job.mode)?.mode)).toEqual(JOBS.map((job) => job.mode))
+    expect(JOBS.map((job) => modeOf(job.mode)?.name)).toEqual(JOBS.map((job) => job.mode))
   })
 })
 
@@ -46,45 +51,98 @@ describe('validateUrl', () => {
   })
 })
 
-describe('validateSettings', () => {
-  it('checks only the URL for page and site', () => {
-    const bad = settings({ linkLimit: '0', maxDepth: '99' })
-    expect(hasErrors(validateSettings('page', bad))).toBe(false)
-    expect(hasErrors(validateSettings('site', bad))).toBe(false)
-    expect(validateSettings('page', settings({ url: '' })).url).not.toBeNull()
+describe('initialForm', () => {
+  it('prefills the form from the settings of the preset', () => {
+    expect(initialForm(MODES.spider)).toEqual({ url: '', useJsRendering: false, linkLimit: '500', maxDepth: '3', followExternalLinks: true })
+    expect(initialForm(MODES.site, 'https://a.example')).toEqual({ url: 'https://a.example', useJsRendering: false, linkLimit: '', maxDepth: '', followExternalLinks: false })
+  })
+
+  it('asks only for the settings the preset lets a request change', () => {
+    expect(modes.map((mode) => [mode.name, canOverride(mode, 'linkLimit'), canOverride(mode, 'maxDepth'), canOverride(mode, 'followExternalLinks')])).toEqual([
+      ['page', false, false, false],
+      ['site', true, true, false],
+      ['spider', true, true, true],
+    ])
+  })
+})
+
+describe('validateForm', () => {
+  it('checks only the URL when the preset locks everything', () => {
+    const bad = form(MODES.page, { linkLimit: '0', maxDepth: '99' })
+    expect(hasErrors(validateForm(MODES.page, bad, limits))).toBe(false)
+    expect(validateForm(MODES.page, form(MODES.page, { url: '' }), limits).url).not.toBeNull()
   })
 
   it.each([['0'], ['10001'], ['1.5'], ['']])('rejects the spider link limit %j', (linkLimit) => {
-    expect(validateSettings('spider', settings({ linkLimit })).linkLimit).not.toBeNull()
+    expect(validateForm(MODES.spider, form(MODES.spider, { linkLimit }), limits).linkLimit).not.toBeNull()
   })
 
   it.each([['1'], ['10000']])('accepts the spider link limit %j', (linkLimit) => {
-    expect(validateSettings('spider', settings({ linkLimit })).linkLimit).toBeNull()
+    expect(validateForm(MODES.spider, form(MODES.spider, { linkLimit }), limits).linkLimit).toBeNull()
   })
 
-  it.each([['0'], ['11'], ['x']])('rejects the spider depth %j', (maxDepth) => {
-    expect(validateSettings('spider', settings({ maxDepth })).maxDepth).not.toBeNull()
+  it.each([['-1'], ['11'], ['x']])('rejects the spider depth %j', (maxDepth) => {
+    expect(validateForm(MODES.spider, form(MODES.spider, { maxDepth }), limits).maxDepth).not.toBeNull()
+  })
+
+})
+
+describe('validateForm with other limits', () => {
+  it('accepts a depth of zero', () => {
+    expect(validateForm(MODES.spider, form(MODES.spider, { maxDepth: '0' }), limits).maxDepth).toBeNull()
+  })
+
+  it('takes the ceilings from the limits of the server', () => {
+    const small = { maxUrlsPerJob: 100, maxLinkLimit: 50, maxDepth: 2 }
+    expect(validateForm(MODES.spider, form(MODES.spider, { linkLimit: '51', maxDepth: '3' }), small)).toMatchObject({
+      linkLimit: expect.stringContaining('50'),
+      maxDepth: expect.stringContaining('2'),
+    })
+  })
+
+  it('accepts an empty field when the preset has no value for it', () => {
+    expect(hasErrors(validateForm(MODES.site, form(MODES.site), limits))).toBe(false)
   })
 
   it('accepts the defaults', () => {
-    expect(hasErrors(validateSettings('spider', settings()))).toBe(false)
+    expect(hasErrors(validateForm(MODES.spider, form(MODES.spider), limits))).toBe(false)
   })
 })
 
 describe('buildCrawlRequest', () => {
-  it('sends only the mode, URL and rendering for page and site', () => {
-    expect(buildCrawlRequest('page', settings())).toEqual({ mode: 'page', url: 'https://example.com/', useJsRendering: false })
-    expect(buildCrawlRequest('site', settings({ useJsRendering: true }))).toEqual({ mode: 'site', url: 'https://example.com/', useJsRendering: true })
+  it('sends only the mode, URL and rendering when nothing was changed', () => {
+    expect(buildCrawlRequest(MODES.page, form(MODES.page))).toEqual({ mode: 'page', url: 'https://example.com/', useJsRendering: false })
+    expect(buildCrawlRequest(MODES.spider, form(MODES.spider, { useJsRendering: true }))).toEqual({ mode: 'spider', url: 'https://example.com/', useJsRendering: true })
   })
 
-  it('adds the limit and depth as numbers for spider', () => {
-    expect(buildCrawlRequest('spider', settings({ linkLimit: '200', maxDepth: '2' }))).toEqual({
-      mode: 'spider',
-      url: 'https://example.com/',
-      useJsRendering: false,
-      linkLimit: 200,
-      maxDepth: 2,
-    })
+  it('sends only the fields the user changed, as numbers', () => {
+    const request = buildCrawlRequest(MODES.spider, form(MODES.spider, { linkLimit: '200', followExternalLinks: false }))
+    expect(request).toEqual({ mode: 'spider', url: 'https://example.com/', useJsRendering: false, linkLimit: 200, followExternalLinks: false })
+    expect(JSON.parse(JSON.stringify(request))).not.toHaveProperty('maxDepth')
+  })
+
+  it('sends a depth of zero when the user chose it', () => {
+    expect(buildCrawlRequest(MODES.site, form(MODES.site, { maxDepth: '0' }))).toMatchObject({ maxDepth: 0 })
+  })
+
+  it('never sends a setting the preset locks', () => {
+    const request = buildCrawlRequest(MODES.page, form(MODES.page, { linkLimit: '5', maxDepth: '2', followExternalLinks: true }))
+    expect(request).toEqual({ mode: 'page', url: 'https://example.com/', useJsRendering: false })
+  })
+})
+
+describe('settingsNote', () => {
+  it('names the server cap for a crawl with no limit of its own that stays on its host', () => {
+    expect(settingsNote(MODES.site, limits)).toBe(`Stays on this host. Stops at ${formatNumber(50_000)} pages.`)
+  })
+
+  it('has nothing to say about a single page or a spider with its own limit', () => {
+    expect(settingsNote(MODES.page, limits)).toBeNull()
+    expect(settingsNote(MODES.spider, limits)).toBeNull()
+  })
+
+  it('follows the cap of the server', () => {
+    expect(settingsNote(MODES.site, { ...limits, maxUrlsPerJob: 777 })).toBe('Stays on this host. Stops at 777 pages.')
   })
 })
 

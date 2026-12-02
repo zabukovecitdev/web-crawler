@@ -6,12 +6,13 @@ import { formatNumber } from '@/lib/format'
 import type { CrawlJobAction, CrawlJobDto } from '@/types/api'
 import { crawlKeys, errorMessage, sendAction } from './crawl-api'
 
-function useRecrawl(jobId: number) {
+function useRecrawl(jobId: number, token: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (action: CrawlJobAction) => sendAction(jobId, action),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: crawlKeys.job(jobId) })
+      void queryClient.invalidateQueries({ queryKey: crawlKeys.status(token) })
       void queryClient.invalidateQueries({ queryKey: crawlKeys.jobs })
     },
   })
@@ -46,7 +47,7 @@ function ConfirmDialog({ job, open, busy, onOpenChange, onConfirm }: ConfirmProp
 
 export function RecrawlActions({ job }: { job: CrawlJobDto }) {
   const [confirming, setConfirming] = useState(false)
-  const recrawl = useRecrawl(job.id)
+  const recrawl = useRecrawl(job.id, job.token)
   const failed = job.links.failed + job.links.retrying
   if (job.status === 'Draft' || job.status === 'Pending' || job.links.total === 0) {
     return null

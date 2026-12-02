@@ -51,14 +51,14 @@ export function NumberField({ id, label, hint, value, error, disabled, onChange 
   )
 }
 
-type ToggleProps = { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }
+type ToggleProps = { id: string; label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }
 
-export function RenderingToggle({ checked, disabled, onChange }: ToggleProps) {
+export function ToggleField({ id, label, checked, disabled, onChange }: ToggleProps) {
   return (
     <div className="flex items-center gap-3">
-      <Switch id="crawl-js" checked={checked} disabled={disabled} onCheckedChange={onChange} />
-      <Label htmlFor="crawl-js" className="text-sm font-normal">
-        Render JavaScript in a browser (slower)
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <Label htmlFor={id} className="text-sm font-normal">
+        {label}
       </Label>
     </div>
   )

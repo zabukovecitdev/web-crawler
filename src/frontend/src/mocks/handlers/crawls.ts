@@ -1,46 +1,66 @@
 import { http, HttpResponse } from 'msw'
-import type { CrawlMode, CrawlStarted, CreateCrawlRequest } from '@/types/api'
+import type { CrawlModeInfo, CrawlOverridable, CrawlSettings, CrawlStarted, CreateCrawlRequest } from '@/types/api'
 import { JOBS } from '../data/crawl'
 import { crawlStatusOf, trackCrawl } from '../data/crawls'
+import { CRAWL_MODES, modeOf } from '../data/crawlModes'
 import { json, notFound } from '../util'
-import { badRequest, createJob, seedProblem } from './crawl'
+import { createJob, seedProblem, validationProblem } from './crawl'
 
-const MODES: CrawlMode[] = ['page', 'site', 'spider']
+type Range = [number, number]
 
-function requestProblem(body: CreateCrawlRequest): string | null {
-  if (!MODES.includes(body.mode)) {
-    return 'Unknown crawl mode.'
+function overrideProblem(mode: CrawlModeInfo | undefined, field: CrawlOverridable, value: number | boolean | undefined, range?: Range): string | null {
+  if (value === undefined || !mode) {
+    return null
   }
-  if (body.linkLimit !== undefined && (body.linkLimit < 1 || body.linkLimit > 10_000)) {
-    return 'The linkLimit must be between 1 and 10000.'
+  if (!mode.overridable.includes(field)) {
+    return `The ${field} cannot be changed in the ${mode.name} mode.`
   }
-  if (body.maxDepth !== undefined && (body.maxDepth < 0 || body.maxDepth > 10)) {
-    return 'The maxDepth must be between 0 and 10.'
-  }
-  return seedProblem(body.url)
+  const outside = typeof value === 'number' && range && (value < range[0] || value > range[1])
+  return outside ? `The ${field} must be between ${range[0]} and ${range[1]}.` : null
 }
 
-function startCrawl(body: CreateCrawlRequest): CrawlStarted {
-  const job = createJob({
-    seedUrls: [body.url],
-    maxDepth: body.mode === 'page' ? 0 : body.maxDepth,
-    maxUrls: body.linkLimit,
-    useJsRendering: body.useJsRendering,
-    startImmediately: true,
-  })
-  job.mode = body.mode
+function requestProblems(body: CreateCrawlRequest): Record<string, string[]> {
+  const mode = modeOf(body.mode)
+  const { limits, modes } = CRAWL_MODES
+  const found: [string, string | null][] = [
+    ['mode', mode ? null : `The mode must be one of: ${modes.map((item) => item.name).join(', ')}.`],
+    ['url', seedProblem(body.url)],
+    ['linkLimit', overrideProblem(mode, 'linkLimit', body.linkLimit, [1, limits.maxLinkLimit])],
+    ['maxDepth', overrideProblem(mode, 'maxDepth', body.maxDepth, [0, limits.maxDepth])],
+    ['followExternalLinks', overrideProblem(mode, 'followExternalLinks', body.followExternalLinks)],
+  ]
+  return Object.fromEntries(found.flatMap(([field, problem]) => (problem === null ? [] : [[field, [problem]]])))
+}
+
+function settingsFor(mode: CrawlModeInfo, body: CreateCrawlRequest): CrawlSettings {
+  const { settings } = mode
+  const cap = CRAWL_MODES.limits.maxUrlsPerJob
+  return {
+    ...settings,
+    maxDepth: body.maxDepth ?? settings.maxDepth,
+    maxUrls: Math.min(body.linkLimit ?? settings.maxUrls ?? cap, cap),
+    followExternalLinks: body.followExternalLinks ?? settings.followExternalLinks,
+  }
+}
+
+function startCrawl(mode: CrawlModeInfo, body: CreateCrawlRequest): CrawlStarted {
+  const request = { seedUrls: [body.url], useJsRendering: body.useJsRendering, startImmediately: true }
+  const job = createJob(request, mode.name, settingsFor(mode, body))
   trackCrawl(job.token)
-  return { token: job.token, jobId: job.id, mode: body.mode, status: body.mode === 'site' ? 'discovering' : 'running', statusUrl: `/api/v1/crawls/${job.token}` }
+  const status = mode.settings.seedFromSitemap ? 'discovering' : 'running'
+  return { token: job.token, jobId: job.id, mode: mode.name, status, statusUrl: `/api/v1/crawls/${job.token}` }
 }
 
 export const crawlsHandlers = [
+  http.get('*/api/v1/crawl-modes', () => json(CRAWL_MODES)),
   http.post('*/api/v1/crawls', async ({ request }) => {
     const body = (await request.json()) as CreateCrawlRequest
-    const problem = requestProblem(body)
-    if (problem) {
-      return badRequest(problem)
+    const errors = requestProblems(body)
+    const mode = modeOf(body.mode)
+    if (Object.keys(errors).length > 0 || !mode) {
+      return validationProblem(errors)
     }
-    const started = startCrawl(body)
+    const started = startCrawl(mode, body)
     return HttpResponse.json(started, { status: 202, headers: { Location: started.statusUrl } })
   }),
   http.get('*/api/v1/crawls/:token', ({ params }) => {

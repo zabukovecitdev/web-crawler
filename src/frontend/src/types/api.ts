@@ -112,7 +112,20 @@ export type SearchHitDto = {
 export type SearchResponse = Page<SearchHitDto> & { tookMs: number; hosts: { host: string; count: number }[] }
 
 export type CrawlJobStatus = 'Draft' | 'Pending' | 'Running' | 'Paused' | 'Completed' | 'Cancelled' | 'Failed'
-export type CrawlMode = 'page' | 'site' | 'spider'
+export type CrawlMode = string
+export type CrawlSettings = {
+  maxDepth: number | null
+  maxUrls: number | null
+  maxRedirects: number
+  followExternalLinks: boolean
+  seedFromSitemap: boolean
+  redirectScope: string
+  result: 'page' | 'progress'
+}
+export type CrawlOverridable = 'maxDepth' | 'linkLimit' | 'followExternalLinks'
+export type CrawlModeInfo = { name: CrawlMode; title: string; line: string; settings: CrawlSettings; overridable: string[] }
+export type CrawlLimits = { maxUrlsPerJob: number; maxLinkLimit: number; maxDepth: number }
+export type CrawlModes = { limits: CrawlLimits; modes: CrawlModeInfo[] }
 export type CrawlJobDto = {
   id: number
   token: string
@@ -122,6 +135,7 @@ export type CrawlJobDto = {
   seedUrls: string[]
   maxDepth: number | null
   maxUrls: number | null
+  settings: CrawlSettings
   useJsRendering: boolean
   createdAt: string
   startedAt: string | null
@@ -168,6 +182,7 @@ export type CrawlStatus = {
   completedAt: string | null
   counts: CrawlCounts
   limit: number | null
+  settings: CrawlSettings
   sitemap: { found: boolean; urls: number } | null
   result: CrawlResult | null
   error: string | null
