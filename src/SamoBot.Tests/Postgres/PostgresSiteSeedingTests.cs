@@ -26,7 +26,7 @@ public class PostgresSiteSeedingTests(PostgresFixture postgres) : IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    private static IReadOnlyList<SitemapEntry> Entries(int count) =>
+    private static List<SitemapEntry> Entries(int count) =>
         Enumerable.Range(0, count).Select(i => new SitemapEntry($"https://{Host}/p{i}", $"https://{Host}/p{i}", null)).ToList();
 
     private async Task Walked(IReadOnlyList<SitemapEntry> entries)
@@ -67,7 +67,7 @@ public class PostgresSiteSeedingTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task SeedReadyFillsTheUrlCapWithInsertedRowsWhenTheSitemapRepeatsAUrlAfterNormalisation()
     {
-        var entries = Entries(5100).ToList();
+        var entries = Entries(5100);
         entries[1] = new SitemapEntry($"https://{Host}/p0?again", $"https://{Host}/p0", null);
         await Walked(entries);
         var jobId = await SiteJob(maxUrls: 5000);
