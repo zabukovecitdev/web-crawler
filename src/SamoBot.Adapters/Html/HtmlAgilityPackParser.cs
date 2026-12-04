@@ -10,7 +10,8 @@ public sealed class HtmlAgilityPackParser : IPageParser
 {
     public ParsedPage Parse(Stream content, string? contentType)
     {
-        var document = Load(content, StoredMediaTypes.MediaType(contentType));
+        var mediaType = StoredMediaTypes.MediaType(contentType);
+        var (document, textLinks) = StoredMediaTypes.IsPlainText(mediaType) ? LoadPlainText(content) : (Load(content, mediaType), null);
 
         return new ParsedPage
         {
@@ -22,7 +23,7 @@ public sealed class HtmlAgilityPackParser : IPageParser
             Canonical = PageMetadata.Canonical(document),
             Headings = PageText.Headings(document),
             BodyText = PageText.BodyText(document),
-            Links = PageReferences.Links(document),
+            Links = textLinks ?? PageReferences.Links(document),
             Images = PageReferences.Images(document),
             BaseHref = PageMetadata.BaseHref(document),
             MetaTags = PageMetadata.MetaTags(document),
@@ -39,10 +40,6 @@ public sealed class HtmlAgilityPackParser : IPageParser
         {
             document.LoadHtml(MarkdownPage.ToHtml(content));
         }
-        else if (StoredMediaTypes.IsPlainText(mediaType))
-        {
-            document.LoadHtml(PlainTextHtml(content));
-        }
         else
         {
             document.Load(content, Encoding.UTF8);
@@ -51,12 +48,18 @@ public sealed class HtmlAgilityPackParser : IPageParser
         return document;
     }
 
-    private static string PlainTextHtml(Stream content)
+    private static (HtmlDocument Document, IReadOnlyList<ParsedLink>? Links) LoadPlainText(Stream content)
     {
         using var reader = new StreamReader(content, Encoding.UTF8);
         var text = reader.ReadToEnd();
-        return StoredMediaTypes.LooksLikeHtml(text)
-            ? text
-            : $"<!doctype html><html><head></head><body><pre>{WebUtility.HtmlEncode(text)}</pre></body></html>";
+        var document = new HtmlDocument();
+        if (StoredMediaTypes.LooksLikeHtml(text))
+        {
+            document.LoadHtml(text);
+            return (document, null);
+        }
+
+        document.LoadHtml($"<!doctype html><html><head></head><body><pre>{WebUtility.HtmlEncode(text)}</pre></body></html>");
+        return (document, MarkdownPage.Links(text));
     }
 }

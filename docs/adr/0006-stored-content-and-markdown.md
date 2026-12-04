@@ -9,8 +9,10 @@ Status: Accepted
   `application/xhtml+xml`), Markdown (`text/markdown` from RFC 7763, and the older `text/x-markdown`) and `text/plain`.
   Other types are fetched and skipped.
 - A missing or wrong media type falls back to a look at the first bytes (`LooksLikeHtml`).
-- `HttpFetcher.Accept` asks for HTML first, then Markdown, then plain text, with `*/*` last. A server that negotiates on Accept
-  (`Vary: Accept`) then sends HTML when it has some.
+- `HttpFetcher.Accept` asks for HTML, then `*/*` (`text/html,application/xhtml+xml;q=0.9,*/*;q=0.8`), and does not name
+  Markdown or plain text: a URL that only has Markdown or text still answers through `*/*`. Naming `text/markdown`, even at a
+  lower `q`, made sites that serve a Markdown copy to agents (developers.openai.com is one) send it instead of the HTML. That copy
+  has the article and none of the navigation, so a crawl found two links on a page whose HTML has hundreds, and stopped.
 - `HttpFetcher` reads at most 5 MB of a body (`MaxBodyBytes`) and stops reading at that limit.
 
 **Object overwrite.** The object name comes from the URL (host, sanitised path and a SHA-256 of the URL), not from the fetch. A
@@ -37,6 +39,8 @@ CDP endpoint. Otherwise the HTTP fetcher is used.
 **One parser for every format (`HtmlAgilityPackParser`, `MarkdownPage`).**
 - A Markdown body is first rendered to HTML, and plain text goes into a `<pre>` block, so every stored format goes through the
   same extractors. Plain text that starts like HTML is parsed as HTML.
+- The links of plain text are read as Markdown (`MarkdownPage.Links`): `[text](url)` links and bare `http(s)` URLs, not images.
+  An `llms.txt` file is served as `text/plain` and is a list of Markdown links, so its links are followed like those of a page.
 - A Markdown title comes from the front matter `title`, else from the first level-one heading. The description comes from
   `description` or `summary`. Only top-level scalar front matter keys are read.
 - When a page has several `<base href>` elements, only the first counts, as in browsers.

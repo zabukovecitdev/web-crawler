@@ -13,8 +13,8 @@ Every stage does the same three steps: claim rows with a lease, do the work, rec
   the page in `Links` (all of them, for the link lists of the dashboard), adds the in-scope links and marks the fetch parsed.
 - **Index:** pages with no `IndexedAt` go to Meilisearch in one batch. Indexing is idempotent.
 
-- **Stored formats:** HTML, Markdown and plain text (`StoredMediaTypes`). Page requests send `Accept` with HTML first,
-  then Markdown, then plain text. Markdown and plain text are converted to HTML at parse time. Other types are fetched
+- **Stored formats:** HTML, Markdown and plain text (`StoredMediaTypes`). Page requests send `Accept` with HTML and
+  `*/*`, never naming Markdown. Markdown and plain text are converted to HTML at parse time. Other types are fetched
   and skipped.
 - **Recrawl:** the job action `recrawl` runs a completed job again with the current code. It fetches again the URLs
   whose body was skipped for a type that is stored now, and parses (and so indexes) the stored pages again.

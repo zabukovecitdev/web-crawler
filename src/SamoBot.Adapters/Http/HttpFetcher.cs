@@ -17,7 +17,7 @@ public sealed class HttpFetcher(
     public const string UserAgent = "SamoBot/1.0 (+https://github.com/zabukovecitdev/web-crawler)";
     public const int MaxBodyBytes = 5 * 1024 * 1024;
 
-    public const string Accept = "text/html,application/xhtml+xml;q=0.9,text/markdown;q=0.8,text/plain;q=0.7,*/*;q=0.6";
+    public const string Accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8";
 
     public bool Supports(ClaimedUrl url) => !url.UseJsRendering || !chrome.Value.IsAvailable;
 

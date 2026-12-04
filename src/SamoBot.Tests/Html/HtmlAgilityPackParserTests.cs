@@ -169,4 +169,27 @@ public class HtmlAgilityPackParserTests
         page.Title.Should().Be("Wrong type");
         page.Links.Should().ContainSingle(l => l.Url == "/x");
     }
+
+    [Fact]
+    public void ParseOfPlainTextFindsTheMarkdownLinksOfAnLlmsTxtFile()
+    {
+        const string llmsTxt = """
+            # Docs
+
+            > The documentation index.
+
+            ## Documentation sets
+            - [API guides](https://a.example/api/llms.txt): Quickstart and reference
+            - [Blog](/blog/llms.txt)
+            - ![Logo](/logo.png)
+
+            See https://a.example/changelog for news, or write to team@a.example.
+            """;
+
+        var page = Parse(llmsTxt, "text/plain; charset=utf-8");
+
+        page.Links.Select(l => l.Url).Should().Equal("https://a.example/api/llms.txt", "/blog/llms.txt", "https://a.example/changelog");
+        page.Links[0].LinkText.Should().Be("API guides");
+        page.BodyText.Should().Contain("Documentation sets");
+    }
 }
