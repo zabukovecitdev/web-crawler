@@ -251,6 +251,31 @@ On a cloud deployment use the provider's egress controls (security group or netw
 metadata address 169.254.169.254. This setup has not been verified end to end here (no Docker available); run
 `docker compose --profile js up` once and crawl a JavaScript page before relying on it.
 
+## Run on Kubernetes
+
+`deploy/k8s` deploys the worker and the API from the images that CI publishes to GHCR, tagged with the commit SHA. PostgreSQL,
+the S3 storage and Meilisearch are not part of it: point the connection settings at your own. The dashboard image is not
+published yet, and JavaScript rendering (Chrome) is not set up.
+
+```bash
+cp deploy/k8s/samobot.env.example samobot.env      # fill in the real values; never commit it
+kubectl create secret generic samobot --from-env-file=samobot.env
+kubectl create -k deploy/k8s/migrations            # a new Job each time (generateName); wait for it to complete
+kubectl apply -k deploy/k8s
+```
+
+To deploy another commit, change `newTag` in both `kustomization.yaml` files, or run
+`kustomize edit set image samobot-worker=ghcr.io/zabukovecitdev/web-crawler/samobot-worker:<sha>` (and the same for the API and the
+migrations). Any setting from the Compose table above can go into the `samobot` secret, with `__` for `:`.
+
+| Workload | Grace period | preStop | Why |
+|---|---|---|---|
+| `samobot-api` | 35 s | `sleep` 5 s | Endpoints stop sending traffic before the API stops accepting it |
+| `samobot-worker` | 30 s | none | No Service sends it traffic, so a sleep would only shorten the batch's 20 s to finish |
+
+The `sleep` action needs Kubernetes 1.30 or later. The reasons and the probe timings are in
+[ADR 0017](adr/0017-health-probes-and-shutdown.md).
+
 ## Swagger
 
 Swagger is served only in Development (`dotnet run`).
