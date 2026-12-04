@@ -47,6 +47,10 @@ public class HttpFetcherTests
     }
 
     [Fact]
+    public void AcceptDoesNotNameMarkdownSoASiteThatServesAgentsMarkdownSendsTheHtmlWithItsLinks() =>
+        HttpFetcher.Accept.Should().StartWith("text/html").And.NotContain("markdown").And.NotContain("text/plain");
+
+    [Fact]
     public async Task FetchReportsTheLocationOfARedirectAndDoesNotThrow()
     {
         var response = await Fetcher(_ =>
