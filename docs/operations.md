@@ -251,6 +251,11 @@ On a cloud deployment use the provider's egress controls (security group or netw
 metadata address 169.254.169.254. This setup has not been verified end to end here (no Docker available); run
 `docker compose --profile js up` once and crawl a JavaScript page before relying on it.
 
+## Run on Kubernetes
+
+The manifests live in a separate deploy repository; CI here publishes the images to GHCR, tagged with the commit SHA. The grace
+periods, the API's preStop hook and the probe settings it must use are in [ADR 0017](adr/0017-health-probes-and-shutdown.md).
+
 ## Swagger
 
 Swagger is served only in Development (`dotnet run`).
