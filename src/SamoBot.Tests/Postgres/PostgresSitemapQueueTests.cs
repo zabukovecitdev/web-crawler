@@ -193,6 +193,20 @@ public class PostgresSitemapQueueTests(PostgresFixture postgres) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task RetryLaterKeepsTheAttemptAndLetsTheHostBeClaimedAfterTheDelay()
+    {
+        var claim = await Claim();
+
+        await Store.RetryLater(claim, TimeSpan.FromMinutes(1), default);
+
+        (await Attempts()).Should().Be(1);
+        (await Store.ClaimNext(Lease, default)).Should().BeNull();
+        _time.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
+        (await Store.ClaimNext(Lease, default))!.Host.Should().Be(Host);
+        (await Attempts()).Should().Be(2);
+    }
+
+    [Fact]
     public async Task ReleaseOfALeaseThatAnotherWorkerTookOverChangesNothing()
     {
         var first = await Claim();

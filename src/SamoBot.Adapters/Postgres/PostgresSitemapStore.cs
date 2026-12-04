@@ -62,6 +62,12 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
         WHERE "Host" = @Host AND "LeaseUntil" = @LeaseUntil
         """;
 
+    private const string RetryLaterSql = $"""
+        UPDATE "{TableNames.SitemapRequests}"
+        SET "LeaseUntil" = @RetryAt
+        WHERE "Host" = @Host AND "LeaseUntil" = @LeaseUntil
+        """;
+
     private const string ReserveSql = $"""
         UPDATE "{TableNames.Hosts}"
         SET "NextAllowedAt" = GREATEST("NextAllowedAt", @Now) + make_interval(secs => "CrawlDelayMs" / 1000.0)
@@ -125,6 +131,13 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition(ReleaseSql, new { claim.Host, claim.LeaseUntil }, cancellationToken: ct));
+    }
+
+    public async Task RetryLater(SitemapClaim claim, TimeSpan delay, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        var parameters = new { claim.Host, claim.LeaseUntil, RetryAt = timeProvider.GetUtcNow() + delay };
+        await connection.ExecuteAsync(new CommandDefinition(RetryLaterSql, parameters, cancellationToken: ct));
     }
 
     public async Task<TimeSpan> ReserveFetchSlot(string host, CancellationToken ct)

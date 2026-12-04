@@ -34,6 +34,14 @@ public sealed class FakeSitemapStore : ISitemapStore
         return Task.CompletedTask;
     }
 
+    public List<(SitemapClaim Claim, TimeSpan Delay)> RetriedLater { get; } = [];
+
+    public Task RetryLater(SitemapClaim claim, TimeSpan delay, CancellationToken ct)
+    {
+        RetriedLater.Add((claim, delay));
+        return Task.CompletedTask;
+    }
+
     public Task Enqueue(string host, CancellationToken ct) => Task.CompletedTask;
 
     public Task<SitemapClaim?> ClaimNext(TimeSpan lease, CancellationToken ct) =>

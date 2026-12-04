@@ -99,7 +99,7 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
           AND (@UrlId::int IS NULL OR "Id" = @UrlId)
           AND (NOT @FailedOnly
                OR ("Status" = 'Idle' AND "FailCount" > 0)
-               OR ("Status" = 'Disabled' AND "FailReason" NOT IN ('redirect', 'robots', 'blocked-address')))
+               OR ("Status" = 'Disabled' AND "FailReason" NOT IN ('redirect', 'redirect-rejected', 'robots', 'blocked-address')))
         """;
 
     static PostgresUrlFrontier() => DapperTypeHandlers.Register();

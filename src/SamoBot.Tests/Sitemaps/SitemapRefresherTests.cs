@@ -216,7 +216,7 @@ public class SitemapRefresherTests
     }
 
     [Fact]
-    public async Task BatchHandlerKeepsTheLeaseOfAWalkThatFailsForAnotherReason()
+    public async Task BatchHandlerShortensTheLeaseOfAWalkThatFailsForAnotherReasonAndKeepsTheAttempt()
     {
         _store.Claims.Enqueue(Host);
         _store.Failing = true;
@@ -226,6 +226,8 @@ public class SitemapRefresherTests
 
         await run.Should().ThrowAsync<InvalidOperationException>();
         _store.Released.Should().BeEmpty();
+        _store.RetriedLater.Should().ContainSingle().Which.Should().Be(
+            (new SitemapClaim(Host, TestData.Now, TestData.Now + SitemapBatchHandler.Lease), SitemapBatchHandler.RetryAfterFailure));
     }
 
     [Fact]

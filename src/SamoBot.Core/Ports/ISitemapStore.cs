@@ -14,6 +14,8 @@ public interface ISitemapStore
 
     Task Release(SitemapClaim claim, CancellationToken ct);
 
+    Task RetryLater(SitemapClaim claim, TimeSpan delay, CancellationToken ct);
+
     Task<TimeSpan> ReserveFetchSlot(string host, CancellationToken ct);
 
     Task<bool> Complete(SitemapClaim claim, SitemapWalkResult result, CancellationToken ct);

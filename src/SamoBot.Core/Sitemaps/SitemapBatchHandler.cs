@@ -12,6 +12,8 @@ public sealed class SitemapBatchHandler(ISitemapStore store, SitemapRefresher re
 
     public static readonly TimeSpan Lease = TimeSpan.FromHours(2);
 
+    public static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
+
     public async Task<int> HandleBatch(CancellationToken ct)
     {
         if (schedule.TryStart())
@@ -32,6 +34,11 @@ public sealed class SitemapBatchHandler(ISitemapStore store, SitemapRefresher re
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             await store.Release(claim, CancellationToken.None);
+            throw;
+        }
+        catch (Exception)
+        {
+            await store.RetryLater(claim, RetryAfterFailure, CancellationToken.None);
             throw;
         }
 
