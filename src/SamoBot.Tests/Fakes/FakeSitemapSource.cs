@@ -27,6 +27,7 @@ public sealed class FakeSitemapSource : ISitemapSource
 
     public Task<SitemapDownload> Download(string url, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         Downloaded.Add(url);
         if (_failures.TryGetValue(url, out var status))
         {

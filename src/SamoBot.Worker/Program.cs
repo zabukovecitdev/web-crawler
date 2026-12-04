@@ -23,6 +23,7 @@ builder.Services.AddHostedService<PollingWorker<ParseBatchHandler>>();
 builder.Services.AddHostedService<PollingWorker<IndexBatchHandler>>();
 builder.Services.AddHostedService<PollingWorker<JobCompletionHandler>>();
 builder.Services.AddHostedService<PollingWorker<SitemapBatchHandler>>();
+builder.Services.AddHostedService<PollingWorker<SiteSeedBatchHandler>>();
 
 var app = builder.Build();
 app.Services.LogIfPrivateAddressesAllowed();

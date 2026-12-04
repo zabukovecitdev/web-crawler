@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
+import { jobSettings } from '@/mocks/data/crawlModes'
 import type { CrawlJobDto, CrawlJobStatus } from '@/types/api'
 import { groupFromParam, groupJobs, groupOf } from './crawl-groups'
 
 function job(id: number, status: CrawlJobStatus, startedAt: string, completedAt: string | null = null): CrawlJobDto {
   return {
     id,
+    token: `token-${id}`,
+    mode: 'spider',
     status,
     host: `h${id}.example`,
     seedUrls: [],
     maxDepth: null,
     maxUrls: null,
+    settings: jobSettings('spider', null, null),
     useJsRendering: false,
     createdAt: startedAt,
     startedAt,

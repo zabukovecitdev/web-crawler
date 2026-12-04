@@ -7,8 +7,8 @@ export function ago(ms: number): string {
   return new Date(Date.now() - ms).toISOString()
 }
 
-export function json<T>(body: T, status = 200): Response {
-  return HttpResponse.json(body as never, { status })
+export function json<T>(body: T, status = 200, headers?: HeadersInit): Response {
+  return HttpResponse.json(body as never, { status, headers })
 }
 
 export function notFound(): Response {

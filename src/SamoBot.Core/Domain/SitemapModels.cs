@@ -22,4 +22,6 @@ public sealed record SitemapDownload(int StatusCode, byte[]? Content)
 
 public sealed record SitemapClaim(string Host, DateTimeOffset ClaimedAt, DateTimeOffset LeaseUntil);
 
+public sealed record SiteSeeded(int CrawlJobId, int Urls);
+
 public sealed record SitemapWalkResult(IReadOnlyList<SitemapFileContent> Files, bool Gone);

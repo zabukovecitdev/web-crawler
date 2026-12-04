@@ -18,8 +18,9 @@ public class CrawlJobsControllerTests
 
     public CrawlJobsControllerTests()
     {
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new FakeTimeProvider(TestData.Now));
-        _controller = new CrawlJobsController(service, _jobs, new FakeJobLinkReader())
+        var limits = new CrawlLimits { MaxUrlsPerJob = 777 };
+        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new FakeTimeProvider(TestData.Now), limits);
+        _controller = new CrawlJobsController(service, _jobs, new FakeJobLinkReader(), limits)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -99,6 +100,34 @@ public class CrawlJobsControllerTests
         problem.Errors["seedUrls"].Should().ContainSingle().Which.Should().StartWith("Seed URL 1:");
     }
 
+    [Theory]
+    [InlineData(-1, null, "maxDepth")]
+    [InlineData(11, null, "maxDepth")]
+    [InlineData(null, -5, "maxUrls")]
+    [InlineData(null, 0, "maxUrls")]
+    [InlineData(null, 778, "maxUrls")]
+    public async Task CreateReturns400ForALimitThatIsNegativeOrAboveTheCeilings(int? maxDepth, int? maxUrls, string field)
+    {
+        var request = new CreateCrawlJobRequest { SeedUrls = ["https://a.example/"], MaxDepth = maxDepth, MaxUrls = maxUrls };
+
+        var result = await _controller.Create(request);
+
+        var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
+        problem.Errors.Keys.Should().Equal(field);
+        _jobs.Saved.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateReturnsBothLimitProblemsInOneAnswer()
+    {
+        var request = new CreateCrawlJobRequest { SeedUrls = ["https://a.example/"], MaxDepth = -1, MaxUrls = -1 };
+
+        var result = await _controller.Create(request);
+
+        var problem = result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
+        problem.Errors.Keys.Should().BeEquivalentTo("maxDepth", "maxUrls");
+    }
+
     [Fact]
     public async Task CreateReturns201WithTheDtoAndDoesNotStartTheJobByDefault()
     {
@@ -107,6 +136,15 @@ public class CrawlJobsControllerTests
         var created = result.Should().BeOfType<CreatedAtActionResult>().Subject;
         created.Value.Should().BeOfType<CrawlJobDto>().Which.Status.Should().Be("Pending");
         _frontier.AddedSeeds.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateStoresTheJobAsCustomWithTheServerUrlLimitWhenItHasNone()
+    {
+        var result = await _controller.Create(new CreateCrawlJobRequest { SeedUrls = ["https://a.example/"] });
+
+        var dto = result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().BeOfType<CrawlJobDto>().Subject;
+        (dto.Mode, dto.MaxUrls).Should().Be(("custom", 777));
     }
 
     [Fact]

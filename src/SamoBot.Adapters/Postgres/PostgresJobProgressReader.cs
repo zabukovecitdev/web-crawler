@@ -9,8 +9,9 @@ public sealed class PostgresJobProgressReader(NpgsqlDataSource dataSource) : IJo
 {
     private const string ProgressSql = $"""
         WITH job AS (
-            SELECT "Id", "Status", "MaxUrls", "StartedAt", "CompletedAt", "AllowedHosts"::jsonb ->> 0 AS "FirstHost"
-            FROM "{TableNames.CrawlJobs}" WHERE "Id" = @JobId
+            SELECT j."Id", j."Status", {JobSettingsSql.MaxUrls} AS "MaxUrls", j."StartedAt", j."CompletedAt",
+                   j."AllowedHosts"::jsonb ->> 0 AS "FirstHost"
+            FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @JobId
         ),
         frontier AS (
             SELECT

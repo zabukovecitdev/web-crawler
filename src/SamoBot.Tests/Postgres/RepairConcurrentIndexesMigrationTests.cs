@@ -40,7 +40,7 @@ public sealed class RepairConcurrentIndexesMigrationTests(PostgresFixture postgr
 
     private async Task MakeInvalid(string name)
     {
-        var job = await PostgresTestData.InsertJob(_scratch.Data);
+        var job = await PostgresTestData.InsertLegacyJob(_scratch.Data);
         var url = await PostgresTestData.InsertUrl(_scratch.Data, job, "https://a.example/dup");
         await PostgresTestData.InsertFetch(_scratch.Data, url, "one");
         await PostgresTestData.InsertFetch(_scratch.Data, url, "two");

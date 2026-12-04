@@ -6,4 +6,5 @@ public sealed record UrlUpdate(
     int FailCount,
     string? FailReason,
     NewUrl? NewUrl,
-    HostPacingUpdate? Pacing = null);
+    HostPacingUpdate? Pacing = null,
+    string? AllowedHost = null);

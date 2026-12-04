@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Minio;
 using SamoBot.Adapters.Browser;
+using SamoBot.Adapters.Crawling;
 using SamoBot.Adapters.Html;
 using SamoBot.Adapters.Http;
 using SamoBot.Adapters.Markdown;
@@ -11,6 +12,7 @@ using SamoBot.Adapters.Postgres;
 using SamoBot.Adapters.Search;
 using SamoBot.Adapters.Storage;
 using SamoBot.Core.Crawling;
+using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
 
 namespace SamoBot.Adapters;
@@ -23,6 +25,7 @@ public static class AdaptersServiceCollectionExtensions
         .AddFetchers(configuration)
         .AddStorage(configuration)
         .AddSamoBotSearch(configuration)
+        .AddCrawlPresets(configuration)
         .AddSingleton<IPageParser, HtmlAgilityPackParser>()
         .AddSingleton<IMarkdownConverter, ReverseMarkdownConverter>();
 
@@ -37,8 +40,21 @@ public static class AdaptersServiceCollectionExtensions
         .AddSingleton<IRobotsStore, PostgresRobotsStore>()
         .AddSingleton<ISitemapStore, PostgresSitemapStore>()
         .AddSingleton<ISitemapReader, PostgresSitemapReader>()
+        .AddSingleton<ISiteSeedStore, PostgresSiteSeedStore>()
         .AddSingleton<IHostAddressCache>(provider => new MemoryHostAddressCache(ActivatorUtilities.CreateInstance<PostgresHostAddressCache>(provider)))
         .AddSingleton<ICrawlEventPublisher, PostgresCrawlEventPublisher>();
+
+    private static IServiceCollection AddCrawlPresets(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<CrawlLimits>(configuration.GetSection(CrawlLimits.SectionName));
+        services.AddOptions<CrawlPresetOptions>()
+            .Bind(configuration.GetSection(CrawlPresetOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<CrawlPresetOptions>, CrawlPresetValidator>();
+        return services
+            .AddSingleton(provider => provider.GetRequiredService<IOptions<CrawlLimits>>().Value)
+            .AddSingleton(provider => provider.GetRequiredService<IOptions<CrawlPresetOptions>>().Value);
+    }
 
     private static IServiceCollection AddFetchers(this IServiceCollection services, IConfiguration configuration)
     {

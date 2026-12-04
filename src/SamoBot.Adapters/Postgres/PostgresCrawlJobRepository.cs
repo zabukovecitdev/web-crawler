@@ -9,22 +9,23 @@ namespace SamoBot.Adapters.Postgres;
 
 public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : ICrawlJobRepository
 {
-    private const string Columns = """
-        "Id", "OwnerUserId", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-        "CreatedAt", "Status", "UpdatedAt", "StartedAt", "CompletedAt"
+    private const string Columns = $"""
+        j."Id", j."OwnerUserId", j."SeedUrls", j."AllowedHosts", j."UseJsRendering", j."Mode", j."Settings", j."Token",
+        {SeedSql.SeededAt} AS "SitemapSeededAt", {SeedSql.UrlCount} AS "SitemapUrlCount",
+        j."CreatedAt", j."Status", j."UpdatedAt", j."StartedAt", j."CompletedAt"
         """;
 
-    private const string GetSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" WHERE "Id" = @Id""";
+    private const string GetSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @Id""";
 
-    private const string ListSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" ORDER BY "Id" DESC LIMIT @Limit""";
+    private const string GetByTokenSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."Token" = @Token""";
+
+    private const string ListSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" j ORDER BY j."Id" DESC LIMIT @Limit""";
 
     private const string InsertSql = $"""
         INSERT INTO "{TableNames.CrawlJobs}"
-            ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "MaxDepth", "MaxUrls", "UseJsRendering",
-             "CreatedAt", "UpdatedAt")
+            ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "UseJsRendering", "Mode", "Settings", "Token", "CreatedAt", "UpdatedAt")
         VALUES
-            (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @MaxDepth, @MaxUrls, @UseJsRendering,
-             @CreatedAt, @UpdatedAt)
+            (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @UseJsRendering, @Mode, @Settings::jsonb, @Token, @CreatedAt, @UpdatedAt)
         RETURNING "Id"
         """;
 
@@ -38,6 +39,7 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         UPDATE "{TableNames.CrawlJobs}" j
         SET "Status" = 'Completed', "CompletedAt" = @Now, "UpdatedAt" = @Now
         WHERE j."Status" = 'Running'
+          AND (NOT {JobSettingsSql.SeedFromSitemap} OR {SeedSql.AllowedHostsSeeded})
           AND NOT EXISTS (
               SELECT 1 FROM "{TableNames.DiscoveredUrls}" u
               WHERE u."CrawlJobId" = j."Id"
@@ -56,6 +58,12 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(GetSql, new { Id = id }, cancellationToken: ct));
+    }
+
+    public async Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(GetByTokenSql, new { Token = token }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<CrawlJob>> ListRecent(int limit, CancellationToken ct)
@@ -91,9 +99,10 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
         Status = job.Status.ToString(),
         SeedUrls = JsonSerializer.Serialize(job.SeedUrls, JsonDefaults.Options),
         AllowedHosts = JsonSerializer.Serialize(job.AllowedHosts, JsonDefaults.Options),
-        job.MaxDepth,
-        job.MaxUrls,
         job.UseJsRendering,
+        job.Mode,
+        Settings = JsonSerializer.Serialize(job.Settings, JsonDefaults.Options),
+        job.Token,
         job.CreatedAt,
         job.UpdatedAt,
         job.StartedAt,

@@ -30,6 +30,37 @@ public class CrawlJobTests
         return job;
     }
 
+    [Fact]
+    public void CreateStoresTheModeNameAndEverySettingOfTheRequest()
+    {
+        var settings = new CrawlSettings { MaxDepth = 2, MaxUrls = 100, FollowExternalLinks = true, SeedFromSitemap = true, RedirectScope = RedirectScope.WwwVariant, Result = ResultKind.Page, MaxRedirects = 2 };
+        var request = new NewCrawlJob(null, ["https://a.example/p"], false, "docs", settings);
+
+        var job = CrawlJob.Create(request, Now).Value;
+
+        (job.Mode, job.Settings).Should().Be(("docs", settings));
+        job.AllowedHosts.Should().Equal("a.example");
+    }
+
+    [Fact]
+    public void CreateOfALegacyRequestIsACustomJobThatStaysOnItsHosts()
+    {
+        var job = CrawlJob.Create(NewCrawlJob.Custom(null, ["https://a.example/"], 3, 500, false), Now).Value;
+
+        (job.Mode, job.Settings).Should().Be(("custom", new CrawlSettings { MaxDepth = 3, MaxUrls = 500 }));
+    }
+
+    [Fact]
+    public void CreateGivesEveryJobItsOwnToken()
+    {
+        var request = NewCrawlJob.Custom(null, ["https://a.example/"], null, null, false);
+
+        var first = CrawlJob.Create(request, Now).Value;
+        var second = CrawlJob.Create(request, Now).Value;
+
+        first.Token.Should().NotBeEmpty().And.NotBe(second.Token);
+    }
+
     [Theory]
     [InlineData(CrawlJobStatus.Pending, true)]
     [InlineData(CrawlJobStatus.Paused, true)]
@@ -158,7 +189,7 @@ public class CrawlJobTests
 
     [Fact]
     public void CreateWithoutAValidSeedSaysSo() =>
-        CrawlJob.Create(new NewCrawlJob(null, ["", "not a url"], null, null, false), Now).Errors[0].Message
+        CrawlJob.Create(NewCrawlJob.Custom(null, ["", "not a url"], null, null, false), Now).Errors[0].Message
             .Should().Be("At least one valid seed URL is required.");
 
     [Fact]

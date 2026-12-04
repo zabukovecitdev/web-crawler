@@ -28,16 +28,38 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
         ON CONFLICT ("Host") DO UPDATE SET "RequestedAt" = EXCLUDED."RequestedAt", "CompletedAt" = NULL, "Attempts" = 0
         """;
 
+    private const string RequestWaitingSql = $"""
+        INSERT INTO "{TableNames.SitemapRequests}" AS r ("Host", "RequestedAt")
+        SELECT DISTINCT h.host, @Now
+        FROM "{TableNames.CrawlJobs}" j, jsonb_array_elements_text(j."AllowedHosts"::jsonb) AS h(host)
+        WHERE j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap}
+          AND NOT EXISTS (
+              SELECT 1 FROM "{TableNames.JobSeedHosts}" s WHERE s."JobId" = j."Id" AND s."Host" = h.host AND s."SeededAt" IS NOT NULL)
+        {SeedSql.RequestOnConflict}
+        """;
+
     private const string ClaimSql = $"""
         UPDATE "{TableNames.SitemapRequests}" r
         SET "LeaseUntil" = @Now + make_interval(secs => @LeaseSeconds), "Attempts" = r."Attempts" + 1
         WHERE r."Host" = (
             SELECT q."Host" FROM "{TableNames.SitemapRequests}" q
             WHERE q."CompletedAt" IS NULL AND q."Attempts" < @MaxAttempts AND (q."LeaseUntil" IS NULL OR q."LeaseUntil" < @Now)
-            ORDER BY q."RequestedAt"
+            ORDER BY EXISTS (
+                SELECT 1 FROM "{TableNames.CrawlJobs}" j
+                WHERE j."Status" = 'Running' AND {JobSettingsSql.SeedFromSitemap} AND jsonb_exists(j."AllowedHosts"::jsonb, q."Host")
+                  AND NOT EXISTS (
+                      SELECT 1 FROM "{TableNames.JobSeedHosts}" s
+                      WHERE s."JobId" = j."Id" AND s."Host" = q."Host" AND s."SeededAt" IS NOT NULL)) DESC,
+                q."RequestedAt"
             LIMIT 1
             FOR UPDATE SKIP LOCKED)
         RETURNING r."Host", r."LeaseUntil"
+        """;
+
+    private const string ReleaseSql = $"""
+        UPDATE "{TableNames.SitemapRequests}"
+        SET "LeaseUntil" = NULL, "Attempts" = GREATEST("Attempts" - 1, 0)
+        WHERE "Host" = @Host AND "LeaseUntil" = @LeaseUntil
         """;
 
     private const string ReserveSql = $"""
@@ -82,6 +104,13 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
         await connection.ExecuteAsync(new CommandDefinition(EnqueueSql, new { Host = host, Now = timeProvider.GetUtcNow() }, cancellationToken: ct));
     }
 
+    public async Task RequestWaitingHosts(TimeSpan maxAge, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        var now = timeProvider.GetUtcNow();
+        await connection.ExecuteAsync(new CommandDefinition(RequestWaitingSql, new { Now = now, FreshAfter = now - maxAge }, cancellationToken: ct));
+    }
+
     public async Task<SitemapClaim?> ClaimNext(TimeSpan lease, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -90,6 +119,12 @@ public sealed class PostgresSitemapStore(NpgsqlDataSource dataSource, TimeProvid
         var claimed = await connection.QuerySingleOrDefaultAsync<(string? Host, DateTimeOffset LeaseUntil)>(
             new CommandDefinition(ClaimSql, parameters, cancellationToken: ct));
         return claimed.Host is { } host ? new SitemapClaim(host, now, claimed.LeaseUntil) : null;
+    }
+
+    public async Task Release(SitemapClaim claim, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(ReleaseSql, new { claim.Host, claim.LeaseUntil }, cancellationToken: ct));
     }
 
     public async Task<TimeSpan> ReserveFetchSlot(string host, CancellationToken ct)

@@ -108,6 +108,7 @@ services:
       Meilisearch__Host: http://meilisearch:7700
       Meilisearch__ApiKey: ${MEILI_MASTER_KEY:-masterKey}
       ChromeRendering__Enabled: ${CHROME_RENDERING_ENABLED:-false}
+      Crawler__MaxUrlsPerJob: ${CRAWLER_MAX_URLS_PER_JOB:-50000}
       # An IP, not the name "chrome": Chrome's DevTools endpoint rejects any other Host header.
       ChromeRendering__CdpEndpoint: http://172.31.251.10:9222
       # Health probes on loopback only: Chrome, which renders untrusted pages, shares the "browser" network with the worker.
@@ -138,6 +139,7 @@ services:
       Meilisearch__Host: http://meilisearch:7700
       Meilisearch__ApiKey: ${MEILI_MASTER_KEY:-masterKey}
       DashboardApi__Key: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY to the dashboard API key (openssl rand -hex 32)}
+      Crawler__MaxUrlsPerJob: ${CRAWLER_MAX_URLS_PER_JOB:-50000}
       Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Auth__AllowedEmailsCsv: ${AUTH_ALLOWED_EMAILS:-}
       Auth__AllowedDomainsCsv: ${AUTH_ALLOWED_DOMAINS:-}

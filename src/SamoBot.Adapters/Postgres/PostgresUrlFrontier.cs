@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
+using SamoBot.Core.Sitemaps;
 
 namespace SamoBot.Adapters.Postgres;
 
@@ -35,11 +36,11 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         )
         UPDATE "{TableNames.DiscoveredUrls}" u
         SET "Status" = 'InFlight', "LeaseUntil" = @Now + make_interval(secs => @LeaseSeconds), "StatusUpdatedAt" = @Now
-        FROM picked p
-        WHERE p."Id" = u."Id"
+        FROM picked p, "{TableNames.CrawlJobs}" j
+        WHERE p."Id" = u."Id" AND j."Id" = u."CrawlJobId"
           AND (u."Status" = 'Idle' OR (u."Status" = 'InFlight' AND u."LeaseUntil" < @Now))
         RETURNING u."Id", u."CrawlJobId", u."Host", u."Url", u."NormalizedUrl", u."Depth", u."FailCount",
-                  u."UseJsRendering", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures"
+                  u."UseJsRendering", u."IsSeed", u."RedirectHops", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."Settings"
         """;
 
     private const string InsertFetchSql = $"""
@@ -77,6 +78,18 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         WHERE "Id" = @UrlId
         """;
 
+    private const string AllowHostSql = $"""
+        WITH allowed AS (
+            UPDATE "{TableNames.CrawlJobs}" j
+            SET "AllowedHosts" = (j."AllowedHosts"::jsonb || to_jsonb(@Host::text))::text
+            WHERE j."Id" = @JobId AND NOT jsonb_exists(j."AllowedHosts"::jsonb, @Host)
+            RETURNING {JobSettingsSql.SeedFromSitemap} AS "SeedFromSitemap"
+        )
+        INSERT INTO "{TableNames.SitemapRequests}" AS r ("Host", "RequestedAt")
+        SELECT @Host, @Now FROM allowed WHERE "SeedFromSitemap"
+        {SeedSql.RequestOnConflict}
+        """;
+
     private const string RequeueSql = $"""
         UPDATE "{TableNames.DiscoveredUrls}"
         SET "Status" = 'Idle', "NextCrawlAt" = @Now, "FailCount" = 0, "FailReason" = NULL, "LeaseUntil" = NULL,
@@ -88,6 +101,8 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
                OR ("Status" = 'Idle' AND "FailCount" > 0)
                OR ("Status" = 'Disabled' AND "FailReason" NOT IN ('redirect', 'robots', 'blocked-address')))
         """;
+
+    static PostgresUrlFrontier() => DapperTypeHandlers.Register();
 
     public async Task<int> Requeue(int crawlJobId, RequeueScope scope, CancellationToken ct)
     {
@@ -114,12 +129,26 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         await ReleaseHost(connection, transaction, url, update.Pacing, now, ct);
         var fetchId = fetch is null ? (int?)null : await InsertFetch(connection, transaction, url, fetch, ct);
         await UpdateUrl(connection, transaction, UpdateParameters(url, update, fetchId, now), ct);
-        if (update.NewUrl is not null)
+        await AddRedirectTarget(connection, transaction, url, update, now, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private static async Task AddRedirectTarget(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, ClaimedUrl url, UrlUpdate update, DateTimeOffset now, CancellationToken ct)
+    {
+        if (update.NewUrl is null)
         {
-            await NewUrlInserter.Insert(connection, transaction, url.CrawlJobId, [update.NewUrl], now, ct);
+            return;
         }
 
-        await transaction.CommitAsync(ct);
+        if (update.AllowedHost is not null)
+        {
+            var parameters = new { JobId = url.CrawlJobId, Host = update.AllowedHost, Now = now, FreshAfter = now - SiteSeeder.FreshFor };
+            var command = new CommandDefinition(AllowHostSql, parameters, transaction, cancellationToken: ct);
+            await connection.ExecuteAsync(command);
+        }
+
+        await NewUrlInserter.Insert(connection, transaction, url.CrawlJobId, [update.NewUrl], now, ct);
     }
 
     private const string RefetchSkippedSql = $"""

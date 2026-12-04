@@ -17,7 +17,7 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
     private PostgresCrawlJobRepository Repository() => new(postgres.DataSource);
 
     private static CrawlJob NewJob() => CrawlJob.Create(
-        new NewCrawlJob("owner-1", ["https://a.example/", "https://b.example/x"], 3, 100, true),
+        NewCrawlJob.Custom("owner-1", ["https://a.example/", "https://b.example/x"], 3, 100, true),
         TestData.Now).Value;
 
     [Fact]
@@ -32,9 +32,71 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
         job.OwnerUserId.Should().Be("owner-1");
         job.SeedUrls.Should().Equal("https://a.example/", "https://b.example/x");
         job.AllowedHosts.Should().Equal("a.example", "b.example");
-        (job.MaxDepth, job.MaxUrls, job.UseJsRendering).Should().Be((3, 100, true));
+        (job.Settings.MaxDepth, job.Settings.MaxUrls, job.UseJsRendering).Should().Be((3, 100, true));
         job.Status.Should().Be(CrawlJobStatus.Pending);
         job.CreatedAt.Should().Be(TestData.Now);
+    }
+
+    [Fact]
+    public async Task InsertStoresTheModeTheScopeAndTheToken()
+    {
+        var created = CrawlJob.Create(TestPresets.Job("spider"), TestData.Now).Value;
+
+        var id = await Repository().Insert(created, default);
+
+        var job = (await Repository().Find(id, default))!;
+        (job.Mode, job.Settings.FollowExternalLinks, job.Token).Should().Be(("spider", true, created.Token));
+    }
+
+    [Fact]
+    public async Task InsertRoundTripsTheSettingsOfAPreset()
+    {
+        var created = CrawlJob.Create(TestPresets.Job("site"), TestData.Now).Value;
+
+        var id = await Repository().Insert(created, default);
+
+        var job = (await Repository().Find(id, default))!;
+        (job.Mode, job.Settings).Should().Be(("site", new CrawlSettings { SeedFromSitemap = true, RedirectScope = RedirectScope.WwwVariant }));
+    }
+
+    [Fact]
+    public async Task InsertRoundTripsEverySettingAsOneJsonValue()
+    {
+        var settings = new CrawlSettings
+        {
+            MaxDepth = 4,
+            MaxUrls = 77,
+            MaxRedirects = 2,
+            FollowExternalLinks = true,
+            SeedFromSitemap = true,
+            RedirectScope = RedirectScope.AnyHost,
+            Result = ResultKind.Page
+        };
+        var created = CrawlJob.Create(TestPresets.Job("spider") with { Settings = settings }, TestData.Now).Value;
+
+        var id = await Repository().Insert(created, default);
+
+        (await Repository().Find(id, default))!.Settings.Should().Be(settings);
+        var json = await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "Settings"::text FROM "CrawlJobs" WHERE "Id" = @id""", new { id });
+        json.Should().Contain("\"redirectScope\": \"AnyHost\"").And.Contain("\"result\": \"Page\"");
+    }
+
+    [Fact]
+    public async Task FindByTokenReturnsTheJobOfThatToken()
+    {
+        var other = await Repository().Insert(NewJob(), default);
+        var created = NewJob();
+        var id = await Repository().Insert(created, default);
+
+        var job = await Repository().FindByToken(created.Token, default);
+
+        job!.Id.Should().Be(id).And.NotBe(other);
+    }
+
+    [Fact]
+    public async Task FindByTokenOfAnUnknownTokenReturnsNull()
+    {
+        (await Repository().FindByToken(Guid.NewGuid(), default)).Should().BeNull();
     }
 
     [Fact]

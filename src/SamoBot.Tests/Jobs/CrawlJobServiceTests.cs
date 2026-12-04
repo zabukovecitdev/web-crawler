@@ -15,10 +15,10 @@ public class CrawlJobServiceTests
 
     public CrawlJobServiceTests()
     {
-        _service = new CrawlJobService(_jobs, _frontier, _events, new FakeTimeProvider(TestData.Now));
+        _service = new CrawlJobService(_jobs, _frontier, _events, new FakeTimeProvider(TestData.Now), new CrawlLimits { MaxUrlsPerJob = 1000 });
     }
 
-    private static NewCrawlJob Request(params string[] seeds) => new(null, seeds, 2, 100, false);
+    private static NewCrawlJob Request(params string[] seeds) => NewCrawlJob.Custom(null, seeds, 2, 100, false);
 
     private CrawlJob AddJob(CrawlJobStatus status = CrawlJobStatus.Pending)
     {
@@ -49,6 +49,51 @@ public class CrawlJobServiceTests
     }
 
     [Fact]
+    public async Task CreateLimitsAJobWithoutAUrlLimitToTheServerLimit()
+    {
+        var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, null, false), default);
+
+        result.Value.Settings.MaxUrls.Should().Be(1000);
+    }
+
+    [Fact]
+    public async Task CreateKeepsTheUrlLimitOfAJobThatIsUnderTheServerLimit()
+    {
+        var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, 500, false), default);
+
+        result.Value.Settings.MaxUrls.Should().Be(500);
+    }
+
+    [Fact]
+    public async Task CreateCapsTheUrlLimitOfAJobAtTheServerLimit()
+    {
+        var result = await _service.Create(NewCrawlJob.Custom(null, ["https://a.example/"], null, 5000, false), default);
+
+        result.Value.Settings.MaxUrls.Should().Be(1000);
+    }
+
+    [Fact]
+    public async Task CreateOfAPresetJobCapsItsUrlLimitToo()
+    {
+        var request = TestPresets.Job("spider") with { Settings = TestPresets.Settings("spider") with { MaxUrls = 4000 } };
+
+        var result = await _service.Create(request, default);
+
+        result.Value.Settings.MaxUrls.Should().Be(1000);
+    }
+
+    [Fact]
+    public async Task CreateAndStartCancelsTheInsertedJobWhenStartingFails()
+    {
+        _frontier.AddSeedsFails = true;
+
+        var act = () => _service.CreateAndStart(Request("https://a.example/"), default);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        _jobs.Saved.Should().ContainSingle().Which.Status.Should().Be(CrawlJobStatus.Cancelled);
+    }
+
+    [Fact]
     public async Task CreateWithoutValidSeedFailsAndInsertsNothing()
     {
         var result = await _service.Create(Request("", "not a url"), default);
@@ -67,7 +112,7 @@ public class CrawlJobServiceTests
         result.IsSuccess.Should().BeTrue();
         job.Status.Should().Be(CrawlJobStatus.Running);
         _frontier.AddedSeeds.Should().ContainSingle().Which.Seeds.Should()
-            .Equal(new NewUrl(5, "https://a.example/start", "https://a.example/start", "a.example", 0));
+            .Equal(new NewUrl(5, "https://a.example/start", "https://a.example/start", "a.example", 0, IsSeed: true));
         _jobs.Saved.Should().Equal(job);
         _events.Published.Should().ContainSingle(e => e.EventType == CrawlEventTypes.JobStarted);
     }

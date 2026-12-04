@@ -9,9 +9,12 @@ public sealed class CrawlJob
     public string? OwnerUserId { get; init; }
     public IReadOnlyList<string> SeedUrls { get; init; } = [];
     public IReadOnlyList<string> AllowedHosts { get; init; } = [];
-    public int? MaxDepth { get; init; }
-    public int? MaxUrls { get; init; }
     public bool UseJsRendering { get; init; }
+    public string Mode { get; init; } = CrawlPresetOptions.Custom;
+    public CrawlSettings Settings { get; init; } = new();
+    public Guid Token { get; init; }
+    public DateTimeOffset? SitemapSeededAt { get; init; }
+    public int? SitemapUrlCount { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
     public CrawlJobStatus Status { get; private set; } = CrawlJobStatus.Pending;
@@ -33,9 +36,10 @@ public sealed class CrawlJob
             OwnerUserId = request.OwnerUserId,
             SeedUrls = seeds,
             AllowedHosts = hosts,
-            MaxDepth = request.MaxDepth,
-            MaxUrls = request.MaxUrls,
             UseJsRendering = request.UseJsRendering,
+            Mode = request.Mode,
+            Settings = request.Settings,
+            Token = Guid.NewGuid(),
             CreatedAt = now,
             UpdatedAt = now
         });
@@ -45,7 +49,7 @@ public sealed class CrawlJob
         SeedUrls
             .Select(seed => UrlNormalizer.TryClean(seed, out var clean) ? clean : null)
             .OfType<Uri>()
-            .Select(clean => new NewUrl(Id, clean.AbsoluteUri, clean.AbsoluteUri, clean.Authority, 0))
+            .Select(clean => new NewUrl(Id, clean.AbsoluteUri, clean.AbsoluteUri, clean.Authority, 0, IsSeed: true))
             .DistinctBy(seed => seed.NormalizedUrl)
             .ToList();
 

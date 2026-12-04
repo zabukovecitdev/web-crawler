@@ -6,6 +6,8 @@ public interface ICrawlJobRepository
 {
     Task<CrawlJob?> Find(int id, CancellationToken ct);
 
+    Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct);
+
     Task<IReadOnlyList<CrawlJob>> ListRecent(int limit, CancellationToken ct);
 
     Task<int> Insert(CrawlJob job, CancellationToken ct);

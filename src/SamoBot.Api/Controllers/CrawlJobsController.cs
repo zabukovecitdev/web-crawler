@@ -15,7 +15,8 @@ namespace SamoBot.Api.Controllers;
 public sealed class CrawlJobsController(
     CrawlJobService service,
     ICrawlJobRepository jobs,
-    IJobLinkReader links) : ControllerBase
+    IJobLinkReader links,
+    CrawlLimits limits) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] int limit = 50, CancellationToken ct = default)
@@ -41,8 +42,14 @@ public sealed class CrawlJobsController(
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCrawlJobRequest request, CancellationToken ct = default)
     {
+        var problems = LimitProblems(request);
+        if (problems.Count > 0)
+        {
+            return BadRequest(new ValidationProblemDetails(problems));
+        }
+
         var owner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var input = new NewCrawlJob(owner, request.SeedUrls, request.MaxDepth, request.MaxUrls, request.UseJsRendering ?? false);
+        var input = NewCrawlJob.Custom(owner, request.SeedUrls, request.MaxDepth, request.MaxUrls, request.UseJsRendering ?? false);
         var created = request.StartImmediately == true ? await service.CreateAndStart(input, ct) : await service.Create(input, ct);
         if (created.IsFailed)
         {
@@ -89,6 +96,18 @@ public sealed class CrawlJobsController(
         "reprocess" => await service.Reprocess(id, ct),
         _ => null
     };
+
+    private Dictionary<string, string[]> LimitProblems(CreateCrawlJobRequest request)
+    {
+        var checks = new Dictionary<string, string?>
+        {
+            ["maxDepth"] = RangeProblems.Of("maxDepth", request.MaxDepth, 0, limits.MaxDepth),
+            ["maxUrls"] = RangeProblems.Of("maxUrls", request.MaxUrls, 1, limits.MaxUrlsPerJob)
+        };
+        return checks
+            .Where(check => check.Value is not null)
+            .ToDictionary(check => check.Key, check => new[] { check.Value! });
+    }
 
     private BadRequestObjectResult CreateFailed(IEnumerable<IError> errors)
     {

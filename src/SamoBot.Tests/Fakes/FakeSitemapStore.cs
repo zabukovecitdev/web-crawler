@@ -10,11 +10,27 @@ public sealed class FakeSitemapStore : ISitemapStore
     public int EnqueueFinishedCalls { get; private set; }
     public int Reservations { get; private set; }
     public TimeSpan Wait { get; set; } = TimeSpan.Zero;
+    public bool Failing { get; set; }
     public List<(string Host, IReadOnlyList<SitemapFileContent> Files)> Completed { get; } = [];
 
     public Task EnqueueFinishedHosts(TimeSpan refreshAfter, CancellationToken ct)
     {
         EnqueueFinishedCalls++;
+        return Task.CompletedTask;
+    }
+
+    public List<TimeSpan> Requested { get; } = [];
+    public List<SitemapClaim> Released { get; } = [];
+
+    public Task RequestWaitingHosts(TimeSpan maxAge, CancellationToken ct)
+    {
+        Requested.Add(maxAge);
+        return Task.CompletedTask;
+    }
+
+    public Task Release(SitemapClaim claim, CancellationToken ct)
+    {
+        Released.Add(claim);
         return Task.CompletedTask;
     }
 
@@ -31,6 +47,11 @@ public sealed class FakeSitemapStore : ISitemapStore
 
     public Task<bool> Complete(SitemapClaim claim, SitemapWalkResult result, CancellationToken ct)
     {
+        if (Failing)
+        {
+            throw new InvalidOperationException("The store failed.");
+        }
+
         Completed.Add((claim.Host, result.Files));
         Results.Add(result);
         return Task.FromResult(true);

@@ -112,13 +112,30 @@ export type SearchHitDto = {
 export type SearchResponse = Page<SearchHitDto> & { tookMs: number; hosts: { host: string; count: number }[] }
 
 export type CrawlJobStatus = 'Draft' | 'Pending' | 'Running' | 'Paused' | 'Completed' | 'Cancelled' | 'Failed'
+export type CrawlMode = string
+export type CrawlSettings = {
+  maxDepth: number | null
+  maxUrls: number | null
+  maxRedirects: number
+  followExternalLinks: boolean
+  seedFromSitemap: boolean
+  redirectScope: string
+  result: 'page' | 'progress'
+}
+export type CrawlOverridable = 'maxDepth' | 'linkLimit' | 'followExternalLinks'
+export type CrawlModeInfo = { name: CrawlMode; title: string; line: string; settings: CrawlSettings; overridable: string[] }
+export type CrawlLimits = { maxUrlsPerJob: number; maxLinkLimit: number; maxDepth: number }
+export type CrawlModes = { limits: CrawlLimits; modes: CrawlModeInfo[] }
 export type CrawlJobDto = {
   id: number
+  token: string
+  mode: string
   status: CrawlJobStatus
   host: string
   seedUrls: string[]
   maxDepth: number | null
   maxUrls: number | null
+  settings: CrawlSettings
   useJsRendering: boolean
   createdAt: string
   startedAt: string | null
@@ -131,6 +148,44 @@ export type CreateCrawlJobRequest = {
   maxUrls?: number
   useJsRendering?: boolean
   startImmediately?: boolean
+}
+export type CreateCrawlRequest = {
+  mode: CrawlMode
+  url: string
+  useJsRendering: boolean
+  linkLimit?: number
+  maxDepth?: number
+  followExternalLinks?: boolean
+}
+export type CrawlStarted = { token: string; jobId: number; mode: string; status: CrawlStatusWord; statusUrl: string }
+export type CrawlStatusWord = 'queued' | 'discovering' | 'running' | 'completed' | 'failed' | 'cancelled'
+export type CrawlCounts = { discovered: number; fetched: number; stored: number; indexed: number; failed: number; skipped: number }
+export type CrawlResult = {
+  pageId: number
+  finalUrl: string
+  title: string | null
+  statusCode: number | null
+  indexed: boolean
+  notIndexedReason: string | null
+  markdownUrl: string
+  contentUrl: string
+}
+export type CrawlStatus = {
+  token: string
+  jobId: number
+  mode: string
+  url: string
+  status: CrawlStatusWord
+  done: boolean
+  createdAt: string
+  startedAt: string | null
+  completedAt: string | null
+  counts: CrawlCounts
+  limit: number | null
+  settings: CrawlSettings
+  sitemap: { found: boolean; urls: number } | null
+  result: CrawlResult | null
+  error: string | null
 }
 export type CrawlJobAction = 'start' | 'pause' | 'cancel' | 'recrawl' | 'retry-failed' | 'reprocess'
 

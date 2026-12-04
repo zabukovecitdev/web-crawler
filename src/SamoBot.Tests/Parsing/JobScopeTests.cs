@@ -15,7 +15,7 @@ public class JobScopeTests
         Depth = depth,
         ObjectName = "o",
         AllowedHosts = ["a.example"],
-        MaxDepth = maxDepth
+        Settings = new CrawlSettings { MaxDepth = maxDepth }
     };
 
     [Fact]
@@ -44,6 +44,24 @@ public class JobScopeTests
     public void FilterWhenChildDepthEqualsMaxDepthKeepsLinks()
     {
         JobScope.Filter(Parent(depth: 1, maxDepth: 2), ["https://a.example/p"]).Should().HaveCount(1);
+    }
+
+    [Fact]
+    public void FilterKeepsLinksToOtherHostsWhenTheJobFollowsExternalLinks()
+    {
+        var parent = Parent() with { Settings = new CrawlSettings { FollowExternalLinks = true } };
+
+        var result = JobScope.Filter(parent, ["https://a.example/p", "https://other.example/q"]);
+
+        result.Select(url => url.Host).Should().Equal("a.example", "other.example");
+    }
+
+    [Fact]
+    public void FilterKeepsALinkToAPrivateAddressForASpiderBecauseTheConnectCheckBlocksIt()
+    {
+        var parent = Parent() with { Settings = new CrawlSettings { FollowExternalLinks = true } };
+
+        JobScope.Filter(parent, ["http://10.0.0.1/"]).Should().ContainSingle().Which.Host.Should().Be("10.0.0.1");
     }
 
     [Fact]

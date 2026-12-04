@@ -4,10 +4,12 @@ import { Panel } from '../sites/Panel'
 import type { CrawlJobDto, CrawlProgress } from '@/types/api'
 import { ConnectionIndicator } from './ConnectionIndicator'
 import { CrawlActions, ReprocessAction } from './CrawlActions'
+import { CrawlModeSection } from './CrawlModeSection'
 import { CurrentRequestCard } from './CurrentRequestCard'
 import { FinalSummary } from './FinalSummary'
 import { JobLinksPanel } from './JobLinksPanel'
 import { JobStatusBadge } from './JobStatusBadge'
+import { ModeBadge } from './ModeBadge'
 import { JobSteps } from './JobSteps'
 import { PolitenessCard } from './PolitenessCard'
 import { RecrawlActions } from './RecrawlActions'
@@ -35,12 +37,13 @@ function CrawlHeader({ job, progress, live }: HeaderProps) {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="m-0 break-all text-[32px] font-semibold leading-[38px] tracking-[-0.02em]">{job.host}</h1>
           <JobStatusBadge status={progress.status} />
+          <ModeBadge mode={job.mode} />
         </div>
         {live}
       </div>
       <div className="flex flex-wrap items-start justify-end gap-3">
-        {isFinished(progress.status) ? null : <CrawlActions jobId={job.id} host={job.host} status={progress.status} />}
-        {progress.status === 'Completed' ? <ReprocessAction jobId={job.id} /> : null}
+        {isFinished(progress.status) ? null : <CrawlActions jobId={job.id} token={job.token} host={job.host} status={progress.status} />}
+        {progress.status === 'Completed' ? <ReprocessAction jobId={job.id} token={job.token} /> : null}
         <RecrawlActions job={job} />
       </div>
     </div>
@@ -67,6 +70,7 @@ function CrawlDetail({ jobId }: { jobId: number }) {
   return (
     <div className="flex flex-col gap-6">
       <CrawlHeader job={job.data} progress={progress} live={live} />
+      <CrawlModeSection token={job.data.token} paused={progress.status === 'Paused'} />
       {finished ? <FinalSummary progress={progress} host={job.data.host} elapsed={elapsedOf(progress, endedAt)} /> : null}
       <Panel title="Progress" kicker="What happened so far">
         <JobSteps job={{ ...job.data, status: progress.status }} />

@@ -53,7 +53,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task Reset()
     {
         await using var command = DataSource.CreateCommand(
-            """TRUNCATE "CrawlJobs", "DiscoveredUrls", "UrlFetches", "ParsedDocuments", "Hosts", "RobotsTxt", "CrawlJobEvents" RESTART IDENTITY CASCADE""");
+            """TRUNCATE "CrawlJobs", "DiscoveredUrls", "UrlFetches", "ParsedDocuments", "Hosts", "RobotsTxt", "CrawlJobEvents", "SitemapRequests", "SitemapFiles", "SitemapUrls" RESTART IDENTITY CASCADE""");
         await command.ExecuteNonQueryAsync();
     }
 }

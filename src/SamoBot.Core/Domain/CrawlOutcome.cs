@@ -39,12 +39,32 @@ public sealed record Blocked : CrawlOutcome
 public sealed record Redirected(string TargetUrl) : CrawlOutcome
 {
     public const string Reason = "redirect";
+    public const string Rejected = "redirect-rejected";
 
-    public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now) =>
-        Disable(url, Reason, ResolveTarget(url));
+    public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now)
+    {
+        var target = ResolveTarget(url);
+        if (target is null)
+        {
+            return Disable(url, Rejected);
+        }
+
+        return Disable(url, Reason, target) with { AllowedHost = HostToAllow(url, target) };
+    }
+
+    private static string? HostToAllow(ClaimedUrl url, NewUrl target)
+    {
+        var otherHost = !string.Equals(url.Host, target.Host, StringComparison.OrdinalIgnoreCase);
+        return url.IsSeed && otherHost && url.Settings.RedirectScope.Allows(url.Host, target.Host) ? target.Host : null;
+    }
 
     private NewUrl? ResolveTarget(ClaimedUrl url)
     {
+        if (url.RedirectHops >= url.Settings.MaxRedirects)
+        {
+            return null;
+        }
+
         if (!Uri.TryCreate(new Uri(url.Url), TargetUrl, out var target) || !IsWeb(target))
         {
             return null;
@@ -55,7 +75,7 @@ public sealed record Redirected(string TargetUrl) : CrawlOutcome
             return null;
         }
 
-        return new NewUrl(url.CrawlJobId, target.AbsoluteUri, normalized.AbsoluteUri, normalized.Authority, url.Depth);
+        return new NewUrl(url.CrawlJobId, target.AbsoluteUri, normalized.AbsoluteUri, normalized.Authority, url.Depth, url.RedirectHops + 1, url.IsSeed);
     }
 
     private static bool IsWeb(Uri uri) => uri.Scheme is "http" or "https";

@@ -50,6 +50,9 @@ is at most 253 ASCII characters plus a port, so the largest key of `UQ_SitemapUr
 - The `DiscoveredUrls (Host, NormalizedUrl)` index was moved from 016 to 022 for that reason. A database that ran the old
   016 already has it, and `IF NOT EXISTS` skips it.
 - New columns are added with a constant default or NULL, so PostgreSQL does not rewrite the table (migration 024).
+- Migration 031 (`AddCrawlModes`, ADR 0018) cannot be undone: it gives every job a token that clients hold and moves its limits
+  into the `Settings` column, so its `Down` throws, as 005, 014 and 029 do. It sets a `lock_timeout`, because adding the token
+  column with a volatile default rewrites `CrawlJobs`. Migration 032 builds `IX_SitemapUrls_Host_Id` with `CREATE INDEX CONCURRENTLY`, for the seeding reads.
 - Migration 018 is intentionally empty. Migration 021 replaced its full-table UPDATE with a narrower one that re-sends one
   document per URL.
 - **Readers handle one shape (migration 029).**

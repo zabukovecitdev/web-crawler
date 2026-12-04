@@ -201,6 +201,34 @@ public class SitemapRefresherTests
     }
 
     [Fact]
+    public async Task BatchHandlerReleasesTheLeaseOfAWalkThatIsCancelledByTheShutdown()
+    {
+        _store.Claims.Enqueue(Host);
+        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
+        using var shutdown = new CancellationTokenSource();
+        await shutdown.CancelAsync();
+
+        var run = () => handler.HandleBatch(shutdown.Token);
+
+        await run.Should().ThrowAsync<OperationCanceledException>();
+        _store.Released.Should().ContainSingle().Which.Host.Should().Be(Host);
+        _store.Completed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task BatchHandlerKeepsTheLeaseOfAWalkThatFailsForAnotherReason()
+    {
+        _store.Claims.Enqueue(Host);
+        _store.Failing = true;
+        var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));
+
+        var run = () => handler.HandleBatch(default);
+
+        await run.Should().ThrowAsync<InvalidOperationException>();
+        _store.Released.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task BatchHandlerQueuesFinishedHostsOnlyOncePerInterval()
     {
         var handler = new SitemapBatchHandler(_store, Build(), new SitemapEnqueueSchedule(_time));

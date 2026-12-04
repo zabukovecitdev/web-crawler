@@ -153,4 +153,63 @@ public class PostgresSitemapQueueTests(PostgresFixture postgres) : IAsyncLifetim
 
         (await Count("SitemapUrls")).Should().Be(1);
     }
+
+    [Fact]
+    public async Task ClaimNextPrefersAHostThatARunningUnseededSiteJobWaitsForOverAnOlderRequest()
+    {
+        await Store.Enqueue("old.example", default);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Store.Enqueue(Host, default);
+        await PostgresTestData.InsertModeJob(postgres.DataSource, "site", """["a.example"]""", new CrawlSettings { SeedFromSitemap = true });
+
+        (await Store.ClaimNext(Lease, default))!.Host.Should().Be(Host);
+        (await Store.ClaimNext(Lease, default))!.Host.Should().Be("old.example");
+    }
+
+    [Fact]
+    public async Task ClaimNextDoesNotPreferAHostOfAPausedJobOrOfAJobThatSeededItAlready()
+    {
+        await Store.Enqueue("old.example", default);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Store.Enqueue(Host, default);
+        var settings = new CrawlSettings { SeedFromSitemap = true };
+        await PostgresTestData.InsertModeJob(postgres.DataSource, "site", """["a.example"]""", settings, "Paused");
+        var seeded = await PostgresTestData.InsertModeJob(postgres.DataSource, "site", """["a.example"]""", settings);
+        await PostgresTestData.Scalar<int>(
+            postgres.DataSource, """INSERT INTO "JobSeedHosts" ("JobId", "Host", "SeededAt") VALUES (@seeded, 'a.example', @now) RETURNING 1""", new { seeded, now = TestData.Now });
+
+        (await Store.ClaimNext(Lease, default))!.Host.Should().Be("old.example");
+    }
+
+    [Fact]
+    public async Task ReleaseGivesTheLeaseAndTheAttemptBackSoTheHostIsClaimedAtOnce()
+    {
+        var claim = await Claim();
+
+        await Store.Release(claim, default);
+
+        (await Attempts()).Should().Be(0);
+        (await Store.ClaimNext(Lease, default))!.Host.Should().Be(Host);
+    }
+
+    [Fact]
+    public async Task ReleaseOfALeaseThatAnotherWorkerTookOverChangesNothing()
+    {
+        var first = await Claim();
+        _time.Advance(Lease + TimeSpan.FromSeconds(1));
+        var second = (await Store.ClaimNext(Lease, default))!;
+
+        await Store.Release(first, default);
+
+        (await Store.Complete(second, Found(), default)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TheSitemapUrlsAreIndexedByHostAndId()
+    {
+        var definition = await PostgresTestData.Scalar<string>(
+            postgres.DataSource, """SELECT indexdef FROM pg_indexes WHERE indexname = 'IX_SitemapUrls_Host_Id'""");
+
+        definition.Should().Contain("""("Host", "Id")""");
+    }
 }

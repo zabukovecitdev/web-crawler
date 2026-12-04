@@ -5,6 +5,17 @@ by how fast it answers, and refuses to connect to private addresses. PostgreSQL 
 the parsed pages, the jobs and the events all live in one database. Crawled pages are indexed in Meilisearch, and an MCP server
 makes that search available to AI assistants.
 
+A crawl starts with one choice, a mode. A mode is a named preset of the settings every crawl has (stay on one host or follow links
+out, number of pages, depth, sitemap seeding, redirects, what the result shows), and new modes are added in configuration
+(`Crawler:Modes`). Every mode may take overrides of its settings in a request, but only where the preset allows: a single page is
+locked, a whole site takes a depth and a page limit, a spider also whether to follow links out.
+
+| Mode | For | What it does |
+|---|---|---|
+| **Single page** | Ad hoc questions | Fetches one URL, indexes it and returns it as Markdown. Follows redirects, no links. |
+| **Whole site** | Indexing a site | Seeds from the sitemaps of the host, then follows links on that host only. A server cap (`Crawler:MaxUrlsPerJob`, 50,000) applies. |
+| **Spider** | Exploring outward | Follows links, also to other sites, up to a link limit (500 by default, at most 10,000) and a depth (3, at most 10). |
+
 ```
                 +-----------------------------+
  Dashboard ---> |  Api   (REST + SignalR)     |<--- LISTEN crawl_events
@@ -23,6 +34,7 @@ makes that search available to AI assistants.
    |  index loop --> Meilisearch                          |
    |  completion loop (marks finished jobs)               |
    |  sitemap loop (sitemaps of finished jobs' hosts)     |
+   |  seeding loop (sitemap URLs into waiting crawls)     |
    +------------------------------------------------------+
 ```
 
@@ -37,6 +49,18 @@ docker compose up --build
 The dashboard is on http://localhost:8081 and the API on port 5080. Google sign-in, the API key, rate limits, JavaScript
 rendering and the tests are described in [docs/operations.md](docs/operations.md). To search the crawled pages from an AI
 assistant, see the [MCP server](src/SamoBot.Mcp/README.md).
+
+Start a crawl in the dashboard (New crawl) or with the API, then poll its token:
+
+```bash
+curl -H "X-Api-Key: $DASHBOARD_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"mode":"page","url":"https://example.com/"}' http://localhost:5080/api/v1/crawls
+curl -H "X-Api-Key: $DASHBOARD_API_KEY" http://localhost:5080/api/v1/crawls/{token}
+```
+
+`mode` is a preset listed by `GET /api/v1/crawl-modes` (`page`, `site` or `spider`, or one added in configuration). `site` and
+`spider` take `linkLimit` and `maxDepth`, `spider` also `followExternalLinks`; a `page` takes none. For a `page`, the status has
+`result.markdownUrl` when it is done. See [docs/api-contract.md](docs/api-contract.md).
 
 ## Interesting parts
 
