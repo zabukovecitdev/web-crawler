@@ -12,7 +12,8 @@ a whole site indexed, must know them all. Three intents cover what people ask fo
 **Every crawl is defined by the same generic settings, and a mode is a named, partly locked preset of them.** The engine (the
 frontier, the parser, the seeder, the completion check and the status) reads the settings of the job and never its mode name. The
 mode is stored on the job (`CrawlJobs.Mode`) only to show it and to return it from the API. A new mode is a new entry in
-configuration, with no code change. A new setting is one property.
+configuration, with no code change. A new setting is code: about 6 files plus docs and tests, and about 15 when a request
+may replace it (see "How to add a setting").
 
 ### The settings
 
@@ -113,16 +114,19 @@ The dashboard keeps its numeric routes, and the status response carries both.
 1. `src/SamoBot.Core/Domain/CrawlSettings.cs`: one property with its default.
 2. `src/SamoBot.Core/Domain/CrawlPresetOptions.cs`: one line in each built-in preset whose value differs from the default.
 3. The code that enforces it: `JobScope` or `CrawlOutcome` for a rule per link, `CrawlStatusService` for the status, a constant in
-   `src/SamoBot.Adapters/Postgres/JobSettingsSql.cs` when a query needs the value.
+   `src/SamoBot.Adapters/Postgres/JobSettingsSql.cs` when a query needs the value. The `COALESCE` default in that constant must
+   equal the C# default, because an older row has no key for the setting and SQL reads it as that `COALESCE` value.
 4. If a request may replace it: its name in `OverridableSettings`, its field in `CreateCrawlRequest`, one line in
-   `CrawlRequestMapper.Overrides`, and its range in `CrawlPresetValidator`.
+   `CrawlRequestMapper.Overrides`, and its range in `CrawlPresetValidator`. In the dashboard: its name in `CrawlOverridable` and
+   its field in `CreateCrawlRequest` (`src/frontend/src/types/api.ts`), the form in `src/frontend/src/features/crawl/crawl-modes.ts`
+   (`CrawlForm`, `initialForm`, `validateForm`, `buildCrawlRequest`), and its input in `ModeFields.tsx` and `ModeSettingsForm.tsx`.
 5. The DTO: `CrawlSettingsDto` in `src/SamoBot.Api/Contracts/CrawlModeContracts.cs`, the type `CrawlSettings` in
    `src/frontend/src/types/api.ts`, and the mock in `src/frontend/src/mocks/data/crawlModes.ts`.
 6. Docs: the table above, `docs/api-contract.md` and `docs/operations.md`.
 7. Tests: `CrawlPresetOptionsTests`, `CrawlPresetsConfigurationTests` (the binding pins every setting), the field list of
    `ApiJsonContractTests`, and a test of the enforcement.
 
-There is no migration: the column is jsonb and a missing key reads as the default.
+There is no migration: the column is jsonb and a missing key reads as the default (in SQL, the `COALESCE` default of step 3).
 
 ## How to add a mode
 

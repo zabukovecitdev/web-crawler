@@ -139,6 +139,19 @@ public class PostgresJobLinkTests(PostgresFixture postgres) : IAsyncLifetime
         (summary.Queued, summary.Failed, summary.Retrying, summary.Indexed).Should().Be((3, 0, 0, 1));
     }
 
+    [Theory]
+    [InlineData("redirect")]
+    [InlineData("redirect-rejected")]
+    [InlineData("robots")]
+    [InlineData("blocked-address")]
+    public async Task RequeueOfTheFailedLinksLeavesALinkThatAnotherFetchWouldRejectAgain(string failReason)
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource);
+        await Set(await Url(job, "final", "Disabled"), failReason);
+
+        (await Frontier.Requeue(job, RequeueScope.Failed, default)).Should().Be(0);
+    }
+
     [Fact]
     public async Task RequeueOfEveryLinkSkipsTheOneInFlight()
     {
