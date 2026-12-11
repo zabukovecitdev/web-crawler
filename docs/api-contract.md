@@ -1,7 +1,8 @@
 # API contract
 
-The C# records in `SamoBot.Core.Api/Contracts` serialize as camelCase, ISO 8601 dates. The REST API and the MCP tools return the same
-shapes, because both call `CrawlService` and map with `CrawlMapper` (ADR 0012, ADR 0019).
+The C# records in `SamoBot.Core.Contracts` serialize as camelCase, ISO 8601 dates. The REST API and the MCP tools return the same
+shapes, because both call `CrawlService` and map with `CrawlMapper` (ADR 0012, ADR 0019). `CoreApiClient` in the same project is a
+typed .NET client for the REST API; the dashboard uses it (ADR 0020).
 
 Auth: every endpoint and the MCP server need the API key, as the header `X-Api-Key` or as `Authorization: Bearer <key>`.
 Without a valid key the answer is `401`. Errors are `ProblemDetails`.
@@ -14,6 +15,7 @@ anonymous address, 10 per minute for a key that does not match. Over a limit the
 | Method and path | Request | Response |
 |---|---|---|
 | `POST /v1/crawls` | `{ conversationId, url, scope?, maxPages?, maxDepth? }` | `202 CrawlDto` with `Location` for a new crawl; `200 CrawlDto` with `Idempotent-Replayed: true` and `Location` when the same `conversationId` and URL already have a crawl with the same options; `422` with the existing crawl in `crawl` when they have one with other options; `400 ValidationProblemDetails` with every problem by field (`conversationId`, `url`, `scope`, `maxPages`, `maxDepth`); `429` when the key already runs `Crawler:MaxActiveJobsPerClient` (5) crawls |
+| `GET /v1/crawls?cursor&limit` | | `200 { items: CrawlSummaryDto[], nextCursor }`, the key's crawls newest first; `limit` 1 to 100 (default 20); `nextCursor` is `null` on the last page; `400` for a cursor this API did not return |
 | `GET /v1/crawls/{id}` | | `200 CrawlDto`, with `Retry-After: 2` while `done` is false; `404` for an unknown or expired id |
 | `GET /v1/crawls/{id}/content?cursor&limit&url&maxChars` | | `200 ContentDto`; `400` for a cursor this API did not return; `404` for an unknown id |
 | `DELETE /v1/crawls/{id}` | | `200 CrawlDto` (cancelled, or unchanged when it was already done); `404` for an unknown id |
@@ -47,6 +49,12 @@ expiresAt, links: { self, content } }`
 - `failed` is the status of a crawl that finished without a single page. `error` then says why in one sentence (for example
   "robots.txt does not allow SamoBot to fetch this page."). It is `null` otherwise.
 - `expiresAt`: the crawl and its content are deleted then (`Crawler:RetentionDays`, 7).
+
+### CrawlSummaryDto
+
+`{ id, status, done, conversationId, url, scope, maxPages, maxDepth, error, createdAt, completedAt, links }`: a `CrawlDto`
+without progress, so a list costs one query. `error` is the stored reason of a failure, if any; `GET /v1/crawls/{id}` explains it
+in a sentence.
 
 ### Content
 

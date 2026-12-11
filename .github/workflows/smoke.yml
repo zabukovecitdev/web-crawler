@@ -28,8 +28,8 @@ jobs:
           scripts/smoke-test.sh
       - name: Stop gracefully
         run: |
-          docker compose stop api worker
-          for service in api worker; do
+          docker compose stop dashboard-api api worker
+          for service in dashboard-api api worker; do
             code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -a -q "$service")")
             echo "$service exited with $code"
             [ "$code" = 0 ]

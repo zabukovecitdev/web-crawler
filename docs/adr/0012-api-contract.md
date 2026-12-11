@@ -4,7 +4,8 @@ Status: Accepted
 
 ## Context
 
-`docs/api-contract.md` describes the HTTP API. Until ADR 0019 removed it, the dashboard held the same shapes in TypeScript.
+`docs/api-contract.md` describes the HTTP API. The records live in `SamoBot.Core.Contracts`; the dashboard (ADR 0020) uses them
+through `CoreApiClient` and holds the same shapes in TypeScript in `SamoBot.Dashboard.Web/src/types/api.ts`.
 
 ## Decision
 

@@ -1,6 +1,7 @@
 # 0019. Clean content for agents: the scope of SamoBot
 
-Status: Accepted and carried out (2026-12).
+Status: Accepted and carried out (2026-12). Amended by [ADR 0020](0020-dashboard-as-a-client-of-the-core.md): the dashboard is
+back as separate projects that use only the core API.
 
 ## Context
 

@@ -141,6 +141,8 @@ Decisions: [ADR 0005](adr/0005-crawl-directives.md).
 The reasons behind the code are in [the ADRs](adr/README.md). The code has no comments (ADR 0001).
 
 - PostgreSQL is the only store and queue. One system holds all state, and one transaction records each result.
+- The dashboard is a client of the core API and never reads the database (ADR 0020). Nothing in `SamoBot.Core.*` references
+  `SamoBot.Dashboard.*`.
 - `OutcomeClassifier` is the only place that maps a status code to a result. Each `CrawlOutcome` knows its new URL state.
 - `PollingWorker<THandler>` is the only place in the worker that catches `Exception`.
 - The host key is the URI authority (host plus a non-default port).

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Checks a running stack (docker compose up) end to end: the API probes, API auth, a real crawl of one public page,
-# its clean Markdown, idempotent replay, a small site crawl and the MCP endpoint.
+# its clean Markdown, idempotent replay, a small site crawl, the crawl list, the MCP endpoint and the dashboard.
 #   SAMOBOT_API_KEY=... scripts/smoke-test.sh
 # SMOKE_URL (default https://example.com/) is the page to crawl; SMOKE_QUERY a word it contains. Nothing here depends on
 # what a third-party site serves beyond that: whether a sitemap exists is not asserted.
 set -euo pipefail
 
 API="${API:-http://127.0.0.1:5080}"
+DASHBOARD="${DASHBOARD:-http://127.0.0.1:8081}"
 URL="${SMOKE_URL:-https://example.com/}"
 QUERY="${SMOKE_QUERY:-Example}"
 KEY="${SAMOBOT_API_KEY:?Set SAMOBOT_API_KEY}"
@@ -72,10 +73,21 @@ wait_for "site crawl completes" 300 crawl_done "$id"
 crawl_status "$id" | jq -e '.progress.discovered <= 3 and .progress.pages >= 1' > /dev/null \
     && pass "site crawl stayed within 3 pages" || fail "site crawl passed its limit: $(crawl_status "$id")"
 
+echo "List"
+api "/v1/crawls?limit=50" | jq -e --arg id "$id" '[.items[].id] | index($id) != null' > /dev/null \
+    && pass "the crawl list shows site crawl $id" || fail "the crawl list lacks $id"
+
 echo "MCP"
 tools=$(curl -sS --fail-with-body -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$API/mcp" | sed -n 's/^data: //p')
 [ "$(jq -r '[.result.tools[].name] | sort | join(",")' <<< "$tools")" = "get_crawl_content,get_crawl_status,start_crawl" ] \
     && pass "MCP lists start_crawl, get_crawl_status and get_crawl_content" || fail "MCP tools: $tools"
+
+echo "Dashboard"
+wait_for "dashboard serves the app" 120 curl -sS --fail-with-body -o /dev/null "$DASHBOARD/"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$DASHBOARD/api/v1/me")
+[ "$code" = 401 ] && pass "dashboard API answers through nginx and needs a session (401)" || fail "dashboard /api/v1/me answered $code, expected 401"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Api-Key: $KEY" "$DASHBOARD/api/v1/crawls")
+[ "$code" = 401 ] && pass "dashboard API ignores the core key (401)" || fail "dashboard with the core key answered $code, expected 401"
 
 echo "All checks passed."

@@ -2,6 +2,10 @@
 #   cp .env.example .env   (then set SAMOBOT_API_KEY: openssl rand -hex 32)
 #   docker compose up --build
 #
+# The core is postgres, migrations, worker and api (http://localhost:5080: /v1/crawls and /mcp).
+# The dashboard is dashboard-web (http://localhost:8081) and dashboard-api. It reaches the core only
+# through the core API, with SAMOBOT_API_KEY. Google sign-in needs GOOGLE_CLIENT_ID and an allowlist.
+#
 # Every published port binds to 127.0.0.1. Publish on another interface only behind a firewall:
 # the default database password is a development value.
 services:
@@ -68,6 +72,42 @@ services:
     depends_on:
       migrations:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  dashboard-api:
+    image: samobot-dashboard-api
+    build:
+      context: .
+      dockerfile: src/SamoBot.Dashboard.Api/Dockerfile
+    environment:
+      CoreApi__BaseUrl: http://api:8080
+      CoreApi__Key: ${SAMOBOT_API_KEY:?Set SAMOBOT_API_KEY to the API key (openssl rand -hex 32)}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Auth__AllowedEmailsCsv: ${AUTH_ALLOWED_EMAILS:-}
+      Auth__AllowedDomainsCsv: ${AUTH_ALLOWED_DOMAINS:-}
+      # Compose serves plain http on localhost. Set AUTH_ALLOW_INSECURE_COOKIE=false behind HTTPS.
+      Auth__AllowInsecureCookie: ${AUTH_ALLOW_INSECURE_COOKIE:-true}
+      # The dashboard API sees the dashboard's nginx, not the browser. Trust X-Forwarded-For from the private
+      # networks compose uses, so rate limits count real client addresses. Never publish this port.
+      ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8
+      ForwardedHeaders__KnownNetworks__1: 172.16.0.0/12
+      ForwardedHeaders__KnownNetworks__2: 192.168.0.0/16
+    stop_grace_period: 30s
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # nginx serves the build and forwards /api to dashboard-api (same origin, no CORS).
+  dashboard-web:
+    image: samobot-dashboard-web
+    build:
+      context: src/SamoBot.Dashboard.Web
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - dashboard-api
     restart: unless-stopped
 
 volumes:

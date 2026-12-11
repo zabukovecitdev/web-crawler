@@ -15,11 +15,13 @@ database, and a crawl is deleted after `Crawler:RetentionDays` (7).
 
 ```
  Agent --- REST /v1/crawls ---+
- Agent --- MCP  /mcp ---------+--> Api ---> PostgreSQL <--- Worker
-                                           (jobs, URLs,     seeding loop (sitemaps)
-                                            pages, hosts,   crawl loop (fetch, robots, Markdown)
-                                            robots.txt)     completion loop, retention loop
+ Agent --- MCP  /mcp ---------+--> Core.Api ---> PostgreSQL <--- Core.Worker
+ Person -- Dashboard.Web -----> Dashboard.Api      (jobs, URLs,     seeding loop (sitemaps)
+            (Google sign-in)    --- REST, key --+   pages, hosts,   crawl loop (fetch, robots, Markdown)
+                                                    robots.txt)     completion loop, retention loop
 ```
+
+The dashboard is a separate client: it reaches the core only through the core API ([ADR 0020](docs/adr/0020-dashboard-as-a-client-of-the-core.md)).
 
 ## How to run
 
@@ -29,7 +31,9 @@ openssl rand -hex 32   # put the output in .env as SAMOBOT_API_KEY
 docker compose up --build
 ```
 
-The API is on port 5080. An older database from before ADR 0019 must be dropped first (`docker compose down -v`): the
+The core API is on port 5080 and the dashboard on http://localhost:8081. Signing in to the dashboard needs a Google OAuth
+web client: set `GOOGLE_CLIENT_ID` and `AUTH_ALLOWED_EMAILS` (or `AUTH_ALLOWED_DOMAINS`) in `.env`, and add
+`http://localhost:8081` to the client's authorised JavaScript origins. An older database from before ADR 0019 must be dropped first (`docker compose down -v`): the
 migration refuses to run on the old schema.
 
 Start a crawl, poll it, then read its content:
@@ -89,10 +93,17 @@ Support for a new directive is one class registered in `AddCrawlDirectives`. See
 
 ## Projects
 
-`Core` (domain, use cases, port interfaces, no I/O packages), `Adapters` (PostgreSQL, HTTP, HTML and Markdown), `Worker`,
-`Api` (REST and MCP), `Migrations`, `Hosting` (health probes), `Analyzers` (the no-comments analyzer) and `Tests`.
+The crawler: `SamoBot.Core` (domain, use cases, port interfaces, no I/O packages), `SamoBot.Core.Adapters` (PostgreSQL, HTTP,
+HTML and Markdown), `SamoBot.Core.Worker`, `SamoBot.Core.Api` (REST and MCP), `SamoBot.Core.Migrations`,
+`SamoBot.Core.Contracts` (the API's request and response types and a typed client) and `SamoBot.Core.Tests`.
 
-The compiler enforces the dependency rule: `Core` references no project.
+The dashboard: `SamoBot.Dashboard.Api` (Google sign-in, forwards to the core API), `SamoBot.Dashboard.Web` (React) and
+`SamoBot.Dashboard.Tests`.
+
+Shared: `SamoBot.Hosting` (health probes, forwarded headers) and `SamoBot.Analyzers` (the no-comments analyzer).
+
+The compiler enforces the dependency rules: `SamoBot.Core` references no project, and the dashboard references only
+`SamoBot.Core.Contracts` and `SamoBot.Hosting`.
 
 ## Quality gates
 

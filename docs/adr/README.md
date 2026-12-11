@@ -19,10 +19,11 @@ Each record names the code it is about, so `grep` for a symbol finds its reasons
 | [0012](0012-api-contract.md) | API contract |
 | [0013](0013-background-loops.md) | Background loops and shutdown |
 | [0014](0014-testing.md) | Testing |
-| [0015](0015-dashboard-frontend.md) | Dashboard frontend (superseded by 0019) |
+| [0015](0015-dashboard-frontend.md) | Dashboard frontend (amended by 0020) |
 | [0016](0016-content-processing-pipeline.md) | Content processing pipeline (superseded by 0019) |
 | [0017](0017-health-probes-and-shutdown.md) | Health probes and graceful shutdown |
 | [0018](0018-crawl-modes.md) | Crawl modes (superseded by 0019) |
-| [0019](0019-clean-content-for-agents.md) | Clean content for agents: the scope of SamoBot |
+| [0019](0019-clean-content-for-agents.md) | Clean content for agents: the scope of SamoBot (amended by 0020) |
+| [0020](0020-dashboard-as-a-client-of-the-core.md) | The dashboard is a separate client of the core |
 
 New record: copy the shape of an existing one (Status, Context, Decision, Consequences) and add a row above.

@@ -1,6 +1,8 @@
 # 0015. Dashboard frontend
 
-Status: Superseded by [ADR 0019](0019-clean-content-for-agents.md). The dashboard was removed; this record is kept for history.
+Status: Amended by [ADR 0020](0020-dashboard-as-a-client-of-the-core.md). The dashboard was removed by ADR 0019 and came back as
+`SamoBot.Dashboard.Web`, a client of the core API. The stack below still holds, without Recharts, SignalR and the pages ADR 0020
+leaves out.
 
 ## Decision
 

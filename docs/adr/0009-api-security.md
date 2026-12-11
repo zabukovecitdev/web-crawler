@@ -6,8 +6,9 @@ Status: Accepted
 
 **Authentication (`ApiKeyAuthenticationHandler`, `ApiKeyOptionsValidator`).**
 - The API key is the only scheme. It is sent as `X-Api-Key` or as `Authorization: Bearer <key>`, because MCP clients send a
-  bearer token. `X-Api-Key` wins when both are present (ADR 0019 removed the dashboard, its Google sign-in and its cookie session, and with
-  them CSRF, the Origin check and CORS: no browser holds a credential that another site could ride on).
+  bearer token. `X-Api-Key` wins when both are present. The core API has no cookie session, so it needs no CSRF defence, Origin
+  check or CORS: no browser holds a credential for it that another site could ride on. Browser sign-in lives in
+  `SamoBot.Dashboard.Api`, which calls the core with a server-side key (ADR 0020 describes its session rules).
 - Keys are compared as SHA-256 digests in fixed time, so neither the content nor the length leaks through timing.
 - In Production a configured API key must be long and must not be a well-known placeholder. An empty key is valid and disables
   the API key.
