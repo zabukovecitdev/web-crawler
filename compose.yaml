@@ -5,18 +5,6 @@
 # Every published port binds to 127.0.0.1. Publish on another interface only behind a firewall:
 # the defaults for the database, storage and search credentials are development values.
 services:
-  # Dashboard on http://localhost:8081. nginx serves the build and forwards /api and /hubs to the API.
-  frontend:
-    image: samobot-frontend
-    build:
-      context: src/frontend
-      args:
-        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-    ports:
-      - "127.0.0.1:8081:8080"
-    depends_on:
-      - api
-    restart: unless-stopped
   postgres:
     image: postgres:16-alpine
     ports:
@@ -138,19 +126,8 @@ services:
       MinIO__SecretKey: ${S3_SECRET_KEY:-minioadmin}
       Meilisearch__Host: http://meilisearch:7700
       Meilisearch__ApiKey: ${MEILI_MASTER_KEY:-masterKey}
-      DashboardApi__Key: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY to the dashboard API key (openssl rand -hex 32)}
+      DashboardApi__Key: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY to the API key (openssl rand -hex 32)}
       Crawler__MaxUrlsPerJob: ${CRAWLER_MAX_URLS_PER_JOB:-50000}
-      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
-      Auth__AllowedEmailsCsv: ${AUTH_ALLOWED_EMAILS:-}
-      Auth__AllowedDomainsCsv: ${AUTH_ALLOWED_DOMAINS:-}
-      # Compose serves plain http on localhost. Set AUTH_ALLOW_INSECURE_COOKIE=false behind HTTPS.
-      Auth__AllowInsecureCookie: ${AUTH_ALLOW_INSECURE_COOKIE:-true}
-      Cors__Origins__0: ${CORS_ORIGIN:-http://localhost:5173}
-      # The API sees the dashboard's nginx, not the client. Trust X-Forwarded-For from the private networks
-      # compose uses, so the rate limits count real client addresses. Never expose the API port directly.
-      ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8
-      ForwardedHeaders__KnownNetworks__1: 172.16.0.0/12
-      ForwardedHeaders__KnownNetworks__2: 192.168.0.0/16
     # The Kubernetes default. Longer than ShutdownTimeoutSeconds (20), so requests in flight can finish.
     stop_grace_period: 30s
     depends_on:

@@ -1,6 +1,6 @@
 # 0015. Dashboard frontend
 
-Status: Accepted
+Status: Superseded by [ADR 0019](0019-clean-content-for-agents.md). The dashboard was removed; this record is kept for history.
 
 ## Decision
 

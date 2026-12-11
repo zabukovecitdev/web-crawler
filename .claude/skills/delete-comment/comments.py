@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True, check=True).stdout.strip())
-PATTERNS = ['*.cs', '*.ts', '*.tsx', '*.js']
-SKIP = {'src/frontend/public/mockServiceWorker.js'}
+PATTERNS = ['*.cs']
+SKIP = set()
 DIRECTIVE = re.compile(r'^(///\s*<reference\b|/\*\*\s*@type\b)')
 BASELINE = ROOT / 'comments-baseline.txt'
 
@@ -157,10 +157,6 @@ def cmd_baseline(args):
     counts = {f: count(f) for f in source_files(['*.cs'])}
     BASELINE.write_text(''.join(f'{f}\t{n}\n' for f, n in sorted(counts.items()) if n), encoding='utf-8')
     print(f'{BASELINE.name}: {sum(counts.values())} C# comments in {sum(1 for n in counts.values() if n)} files')
-    frontend = ROOT / 'src' / 'frontend'
-    flag = '--suppress-rule=local/no-comments' if args.allow_existing else '--prune-suppressions'
-    subprocess.run(['npx', 'eslint', '.', flag], cwd=frontend, check=False)
-    print(f'eslint-suppressions.json: updated with eslint {flag}')
 
 
 def main():
@@ -171,9 +167,7 @@ def main():
         p.add_argument('paths', nargs='*', help='git pathspecs, default: the whole repository')
         p.set_defaults(fn=fn)
     sub.choices['inventory'].add_argument('--json', action='store_true')
-    p = sub.add_parser('baseline', help='rewrite both ratchet baselines from the current sources')
-    p.add_argument('--allow-existing', action='store_true',
-                   help='also baseline comments that are not in the frontend baseline yet (only when adopting the rule)')
+    p = sub.add_parser('baseline', help='rewrite the ratchet baseline from the current sources')
     p.set_defaults(fn=cmd_baseline)
     args = parser.parse_args()
     args.fn(args)

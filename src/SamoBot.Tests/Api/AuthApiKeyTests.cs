@@ -19,8 +19,8 @@ public class AuthApiKeyTests
 
     private static async Task<HttpStatusCode> CallAsync(Action<HttpRequestMessage> configure)
     {
-        await using var host = await AuthTestHost.StartAsync([], []);
-        var request = AuthTestHost.Request(HttpMethod.Get, "/api/v1/me");
+        await using var host = await AuthTestHost.StartAsync();
+        var request = AuthTestHost.Request(HttpMethod.Get, AuthTestHost.ProtectedPath);
         configure(request);
         var response = await host.Client.SendAsync(request);
         return response.StatusCode;

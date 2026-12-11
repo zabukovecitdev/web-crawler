@@ -1,6 +1,6 @@
 # 0018. Crawl modes
 
-Status: Accepted
+Status: Accepted. [ADR 0019](0019-clean-content-for-agents.md) plans to remove crawl modes; this record applies until the code is gone.
 
 ## Context
 

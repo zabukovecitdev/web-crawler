@@ -19,8 +19,6 @@ public sealed class RateLimitOptions
 
     public int AnonymousPermitsPerMinute { get; init; } = 120;
 
-    public int SignInPermitsPerMinute { get; init; } = 10;
-
     public int ApiKeyFailuresPerMinute { get; init; } = 10;
 
     public LegacyKeyUse LegacyUserKey { get; private init; }
@@ -34,7 +32,6 @@ public sealed class RateLimitOptions
         {
             UserPermitsPerMinute = user ?? legacy ?? defaults.UserPermitsPerMinute,
             AnonymousPermitsPerMinute = Read(section, nameof(AnonymousPermitsPerMinute)) ?? defaults.AnonymousPermitsPerMinute,
-            SignInPermitsPerMinute = Read(section, nameof(SignInPermitsPerMinute)) ?? defaults.SignInPermitsPerMinute,
             ApiKeyFailuresPerMinute = Read(section, nameof(ApiKeyFailuresPerMinute)) ?? defaults.ApiKeyFailuresPerMinute,
             LegacyUserKey = UseOf(user, legacy)
         };
@@ -44,7 +41,6 @@ public sealed class RateLimitOptions
     {
         Require(UserPermitsPerMinute, LegacyUserKey == LegacyKeyUse.Used ? $"{LegacyUserKeyName} (deprecated)" : nameof(UserPermitsPerMinute));
         Require(AnonymousPermitsPerMinute, nameof(AnonymousPermitsPerMinute));
-        Require(SignInPermitsPerMinute, nameof(SignInPermitsPerMinute));
         Require(ApiKeyFailuresPerMinute, nameof(ApiKeyFailuresPerMinute));
     }
 

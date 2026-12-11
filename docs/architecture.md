@@ -10,7 +10,7 @@ Every stage does the same three steps: claim rows with a lease, do the work, rec
 - **Crawl:** a claim takes at most one due URL for each host and locks the host row. The host row also holds the
   delay until the next request, so politeness needs no extra service.
 - **Parse:** a claim leases stored fetches with `FOR UPDATE SKIP LOCKED`. One transaction stores the page, replaces the links of
-  the page in `Links` (all of them, for the link lists of the dashboard), adds the in-scope links and marks the fetch parsed.
+  the page in `Links` (all of them, for the link lists of the API), adds the in-scope links and marks the fetch parsed.
 - **Index:** pages with no `IndexedAt` go to Meilisearch in one batch. Indexing is idempotent.
 
 - **Stored formats:** HTML, Markdown and plain text (`StoredMediaTypes`). Page requests send `Accept` with HTML first,
@@ -166,20 +166,3 @@ The reasons behind the code are in [the ADRs](adr/README.md). The code has no co
 | Comments | none; `comments-baseline.txt` may only shrink | SB0001, SB0002 (`src/SamoBot.Analyzers`) |
 
 `#pragma warning disable` and `[SuppressMessage]` are not permitted.
-
-### Frontend limits
-
-`src/frontend/eslint.config.js` applies the same limits to TypeScript. `npm run lint` fails on any of them.
-
-| Rule | Limit | ESLint rule |
-|---|---|---|
-| Cyclomatic complexity of a function | 8 | `complexity` |
-| Cognitive complexity of a function | 10 | `sonarjs/cognitive-complexity` |
-| Lines in a function | 30 in `.ts`, 60 in `.tsx` (a component holds its markup) | `max-lines-per-function` |
-| Parameters of a function | 6 | `max-params` |
-| Nesting depth of control blocks | 2 | `max-depth` |
-| Lines in a file | 300 | `max-lines` |
-| Braces on `if`, `for`, `while` | always | `curly` |
-| Comments | none; `eslint-suppressions.json` may only shrink (`npm run lint:baseline` prunes it) | `local/no-comments` |
-
-`eslint-disable` comments and `@ts-ignore` are not permitted (`noInlineConfig`).

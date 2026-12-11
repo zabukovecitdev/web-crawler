@@ -1,6 +1,6 @@
 # SamoBot
 
-SamoBot is a polite web crawler with a live dashboard. It obeys robots.txt and the directives of each page, paces every host
+SamoBot is a polite web crawler that turns pages into clean content for AI agents (see [ADR 0019](docs/adr/0019-clean-content-for-agents.md)). It obeys robots.txt and the directives of each page, paces every host
 by how fast it answers, and refuses to connect to private addresses. PostgreSQL is the only queue: the frontier, the fetches,
 the parsed pages, the jobs and the events all live in one database. Crawled pages are indexed in Meilisearch, and an MCP server
 makes that search available to AI assistants.
@@ -18,7 +18,7 @@ locked, a whole site takes a depth and a page limit, a spider also whether to fo
 
 ```
                 +-----------------------------+
- Dashboard ---> |  Api   (REST + SignalR)     |<--- LISTEN crawl_events
+ Clients  ---> |  Api   (REST + SignalR)     |<--- LISTEN crawl_events
                 +--------------+--------------+
                                |
                                v
@@ -46,11 +46,11 @@ openssl rand -hex 32   # put the output in .env as DASHBOARD_API_KEY
 docker compose up --build
 ```
 
-The dashboard is on http://localhost:8081 and the API on port 5080. Google sign-in, the API key, rate limits, JavaScript
+The API is on port 5080. The API key, rate limits, JavaScript
 rendering and the tests are described in [docs/operations.md](docs/operations.md). To search the crawled pages from an AI
 assistant, see the [MCP server](src/SamoBot.Mcp/README.md).
 
-Start a crawl in the dashboard (New crawl) or with the API, then poll its token:
+Start a crawl with the API, then poll its token:
 
 ```bash
 curl -H "X-Api-Key: $DASHBOARD_API_KEY" -H 'Content-Type: application/json' \
@@ -101,13 +101,13 @@ Support for a new directive is one class registered in `AddCrawlDirectives`. See
 
 `Core` (domain, use cases, port interfaces, no I/O packages), `Adapters` (PostgreSQL, HTTP, browser, S3 storage, Meilisearch,
 HTML), `Worker`, `Api`, `Migrations`, `SamoBot.Mcp` (search server for AI tools), `Analyzers` (the no-comments analyzer) and
-`Tests`. The dashboard is in `src/frontend/`.
+`Tests`.
 
 The compiler enforces the dependency rule: `Core` references no project.
 
 ## Quality gates
 
-The build fails when a method or function breaks the analyzer limits for C# and TypeScript: complexity, length, parameters,
+The build fails when a method or function breaks the analyzer limits: complexity, length, parameters,
 nesting and file size (see [the limits](docs/architecture.md#limits-the-build-enforces-them)). Source files have no comments.
 Decisions live in ADRs ([ADR 0001](docs/adr/0001-decisions-live-in-adrs-not-comments.md)), and a baseline that may only shrink
 keeps it that way. Stryker.NET mutation testing checks the tests of `SamoBot.Core` and fails below a score of 75 %
@@ -117,7 +117,7 @@ keeps it that way. Stryker.NET mutation testing checks the tests of `SamoBot.Cor
 
 - [docs/operations.md](docs/operations.md): running, configuration, security settings and tests
 - [docs/architecture.md](docs/architecture.md): how the crawler works and the limits the build enforces
-- [docs/api-contract.md](docs/api-contract.md): the HTTP API of the dashboard
+- [docs/api-contract.md](docs/api-contract.md): the HTTP API
 - [docs/adr/](docs/adr/README.md): the architecture decision records
 - [docs/mutation-testing.md](docs/mutation-testing.md): mutation testing with Stryker.NET
 - [src/SamoBot.Mcp/README.md](src/SamoBot.Mcp/README.md): the MCP search server

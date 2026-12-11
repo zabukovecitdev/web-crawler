@@ -1,6 +1,6 @@
 # 0016. Content processing pipeline
 
-Status: Proposed (2026-11). Nothing of it is implemented.
+Status: Superseded by [ADR 0019](0019-clean-content-for-agents.md) (2026-12). It was never implemented: cleaned Markdown is produced in the crawl step instead of a separate task queue.
 
 ## Context
 

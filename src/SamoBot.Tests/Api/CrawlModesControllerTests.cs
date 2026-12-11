@@ -51,7 +51,7 @@ public class CrawlModesControllerTests
     [Fact]
     public async Task GetRequiresAuthentication()
     {
-        await using var host = await AuthTestHost.StartAsync([], []);
+        await using var host = await AuthTestHost.StartAsync();
 
         var response = await host.Client.SendAsync(AuthTestHost.Request(HttpMethod.Get, "/api/v1/crawl-modes"));
 

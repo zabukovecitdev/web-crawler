@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks a running stack (docker compose up) end to end: the API probes, API auth, a real crawl of one public page,
-# the stored page, its Markdown, search, and the dashboard with its /api proxy.
+# the stored page, its Markdown and search.
 #   DASHBOARD_API_KEY=... scripts/smoke-test.sh
 # SMOKE_URL (default https://example.com/) is the page to crawl; SMOKE_QUERY a word it contains. SMOKE_SPIDER_URL (default
 # an IANA page) is a page with several links for the spider limit check. Nothing here depends on what a third-party site
@@ -8,7 +8,6 @@
 set -euo pipefail
 
 API="${API:-http://127.0.0.1:5080}"
-DASHBOARD="${DASHBOARD:-http://127.0.0.1:8081}"
 URL="${SMOKE_URL:-https://example.com/}"
 QUERY="${SMOKE_QUERY:-Example}"
 SPIDER_URL="${SMOKE_SPIDER_URL:-https://www.iana.org/help/example-domains}"
@@ -101,9 +100,5 @@ token=$(start_crawl "{\"mode\":\"spider\",\"url\":\"$SPIDER_URL\",\"linkLimit\":
 wait_for "spider crawl completes" 300 crawl_done "$token"
 [ "$(crawl_status "$token" | jq -r .status)" = completed ] && pass "spider crawl completed" || fail "spider crawl did not complete: $(crawl_status "$token")"
 crawl_status "$token" | jq -e '.counts.discovered <= 3' > /dev/null && pass "spider crawl stopped at its link limit" || fail "spider crawl passed its limit of 3: $(crawl_status "$token")"
-
-echo "Dashboard"
-call "$DASHBOARD/" | grep -qi '<html' && pass "dashboard serves the app" || fail "dashboard did not serve HTML"
-call "$DASHBOARD/api/v1/crawl-jobs" > /dev/null && pass "dashboard proxies /api to the API" || fail "dashboard /api proxy failed"
 
 echo "All checks passed."

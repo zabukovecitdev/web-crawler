@@ -10,8 +10,6 @@ namespace SamoBot.Api.Hosting;
 
 public static partial class RateLimitingExtensions
 {
-    public const string SignInPolicy = "auth-signin";
-
     private const int MinimumBurst = 3;
 
     private const int FallbackRetryAfterSeconds = 60;
@@ -27,9 +25,6 @@ public static partial class RateLimitingExtensions
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = WriteRejectionAsync;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => Partition(context, limits));
-            options.AddPolicy<string>(SignInPolicy, context =>
-                RateLimitPartition.GetTokenBucketLimiter(
-                    $"signin:{ClientKey(context)}", _ => Bucket(limits.SignInPermitsPerMinute)));
         });
         return services;
     }

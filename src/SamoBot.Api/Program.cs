@@ -1,4 +1,3 @@
-using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi.Models;
 using SamoBot.Api.Authentication;
 using SamoBot.Api.Contracts;
@@ -15,7 +14,7 @@ builder.Services.AddSamoBotCore();
 builder.Services.AddSamoBotAdapters(builder.Configuration);
 builder.Services.AddSamoBotHealth();
 
-builder.Services.AddSamoBotAuth(builder.Configuration, builder.Environment);
+builder.Services.AddSamoBotAuth(builder.Configuration);
 
 builder.Services.AddSamoBotForwardedHeaders(builder.Configuration);
 builder.Services.AddSamoBotRateLimiting(builder.Configuration);
@@ -47,21 +46,6 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<CrawlEventListener>();
 
-var corsOptions = new DashboardCorsOptions();
-builder.Configuration.GetSection(DashboardCorsOptions.SectionName).Bind(corsOptions);
-builder.Services.AddCors(options =>
-{
-    options.AddDefaultPolicy(policy =>
-    {
-        policy.WithOrigins(corsOptions.Origins)
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials()
-            .WithExposedHeaders(
-                StoredContent.TruncatedHeader, StoredContent.StoredBytesHeader, StoredContent.CutAtCrawlHeader, HeaderNames.RetryAfter);
-    });
-});
-
 var app = builder.Build();
 app.Services.LogIfPrivateAddressesAllowed();
 app.Services.LogIfLegacyRateLimitKey();
@@ -73,7 +57,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseSamoBotForwardedHeaders(app.Configuration);
-app.UseCors();
 app.UseSamoBotAuthentication();
 app.UseSamoBotRateLimiting();
 app.UseSamoBotAuthorization();

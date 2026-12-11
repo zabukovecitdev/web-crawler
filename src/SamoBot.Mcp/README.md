@@ -4,7 +4,7 @@ An MCP server that lets an AI assistant search the pages SamoBot has crawled.
 
 It speaks MCP over stdio (`WithStdioServerTransport`) and has one tool, `search_pages`. It reads the Meilisearch index `pages`
 directly through `ISearchQuery`, registered by `AddSamoBotSearch` from `SamoBot.Adapters`. It does not call the SamoBot API, so it
-needs no `X-Api-Key` and no dashboard session. It sees only what the worker has indexed. All logs go to stderr, because stdout
+needs no `X-Api-Key`. It sees only what the worker has indexed. All logs go to stderr, because stdout
 carries the MCP messages (ADR 0013).
 
 ## Tool: `search_pages`

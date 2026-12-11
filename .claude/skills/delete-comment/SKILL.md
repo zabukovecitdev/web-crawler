@@ -56,19 +56,17 @@ Keep a table (id, file:line, category, target ADR or issue) in your notes. The f
 python3 .claude/skills/delete-comment/comments.py baseline
 ```
 
-This rewrites `comments-baseline.txt` (C#, read by analyzer SB0001/SB0002) and prunes `src/frontend/eslint-suppressions.json`
-(ESLint `local/no-comments`). The baselines may only shrink. `--allow-existing` adds comments to the baseline, and is only for
-adopting the rule on new code that already has comments. Never use it to let a new comment in.
+This rewrites `comments-baseline.txt` (read by analyzer SB0001/SB0002). The baseline may only shrink. Never use it to let a new
+comment in.
 
 ## 5. Verify
 
 ```bash
 dotnet build SamoBot.sln -warnaserror
 dotnet test src/SamoBot.Tests --no-build --filter "Category!=Integration"
-(cd src/frontend && npm run lint && npm run typecheck && npm test)
 ```
 
 ## 6. Report
 
 Report the counts and lines per category, the ADRs touched, the issues filed (with links), the code you changed to replace an
-empty block, and the lines removed (`git diff --shortstat`). State whether the baselines are now empty.
+empty block, and the lines removed (`git diff --shortstat`). State whether the baseline is now empty.

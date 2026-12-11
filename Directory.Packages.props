@@ -10,7 +10,6 @@
     <PackageVersion Include="FluentMigrator.Runner" Version="7.2.0" />
     <PackageVersion Include="FluentMigrator.Runner.Postgres" Version="7.2.0" />
     <PackageVersion Include="FluentResults" Version="4.0.0" />
-    <PackageVersion Include="Google.Apis.Auth" Version="1.73.0" />
     <PackageVersion Include="HtmlAgilityPack" Version="1.11.71" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="MeiliSearch" Version="0.18.0" />

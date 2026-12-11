@@ -22,16 +22,13 @@ only what the names and types already say.
 
 ## Decision
 
-- Source files (C#, TypeScript, JavaScript) have no comments. Names, types and tests carry the meaning.
+- Source files have no comments. Names, types and tests carry the meaning.
 - A decision that the code cannot show goes into an ADR in this folder. Each ADR names the types and members it is about.
 - A shortcut becomes a GitHub issue, not a comment.
-- Two tool directives stay, because tools read them: `/// <reference types="vite/client" />` in `vite-env.d.ts` and the
-  `/** @type {import('tailwindcss').Config} */` annotation in `tailwind.config.js`.
 - The build enforces this with a ratchet. A file may not gain comments, and when a file loses comments its baseline must
   shrink in the same change:
   - C#: analyzer `SB0001` (`src/SamoBot.Analyzers`). The baseline is `comments-baseline.txt`.
-  - TypeScript: ESLint rule `local/no-comments` (`src/frontend/eslint.config.js`). The baseline is ESLint's
-    `src/frontend/eslint-suppressions.json`.
+  - The TypeScript of the dashboard had the same rule in ESLint until ADR 0019 removed the dashboard.
 - The `/delete-comment` skill (`.claude/skills/delete-comment`) repeats the audit.
 
 ## Consequences
