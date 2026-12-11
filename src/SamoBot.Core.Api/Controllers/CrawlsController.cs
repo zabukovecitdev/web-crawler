@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using SamoBot.Core.Api.Authentication;
 using SamoBot.Core.Api.Contracts;
+using SamoBot.Core.Contracts;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
 
@@ -41,6 +42,15 @@ public sealed class CrawlsController(CrawlService crawls) : ControllerBase
         };
     }
 
+    [HttpGet]
+    [ProducesResponseType<CrawlListDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> List([FromQuery] string? cursor, [FromQuery] int? limit, CancellationToken ct)
+    {
+        var list = await crawls.List(Owner(User), cursor, limit, ct);
+        return list.CursorInvalid ? InvalidCursor() : Ok(CrawlMapper.ToDto(list));
+    }
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType<CrawlDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -73,9 +83,7 @@ public sealed class CrawlsController(CrawlService crawls) : ControllerBase
             return NotFound();
         }
 
-        return page.CursorInvalid
-            ? Problem("The cursor is not one this API returned.", statusCode: StatusCodes.Status400BadRequest, title: "Invalid cursor")
-            : Ok(CrawlMapper.ToDto(page));
+        return page.CursorInvalid ? InvalidCursor() : Ok(CrawlMapper.ToDto(page));
     }
 
     [HttpDelete("{id:guid}")]
@@ -89,6 +97,9 @@ public sealed class CrawlsController(CrawlService crawls) : ControllerBase
 
     public static string Owner(ClaimsPrincipal user) =>
         user.FindFirstValue(ClaimTypes.NameIdentifier) ?? ApiKeyAuthenticationHandler.Owner;
+
+    private ObjectResult InvalidCursor() =>
+        Problem("The cursor is not one this API returned.", statusCode: StatusCodes.Status400BadRequest, title: "Invalid cursor");
 
     private OkObjectResult Replayed(StartResult result)
     {

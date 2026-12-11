@@ -21,3 +21,5 @@ public sealed record CrawlView(CrawlJob Job, CrawlProgress Progress, string? Err
 public sealed record ContentRequest(Guid Token, string? Cursor, int? Limit, string? Url, int? MaxChars);
 
 public sealed record ContentPage(CrawlView Crawl, IReadOnlyList<StoredPage> Pages, string? NextCursor, bool CursorInvalid = false);
+
+public sealed record JobList(IReadOnlyList<CrawlJob> Jobs, string? NextCursor, bool CursorInvalid = false);

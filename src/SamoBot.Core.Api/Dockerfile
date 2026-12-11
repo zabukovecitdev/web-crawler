@@ -11,6 +11,7 @@ COPY ["src/SamoBot.Analyzers/SamoBot.Analyzers.csproj", "src/SamoBot.Analyzers/"
 COPY ["src/SamoBot.Core.Api/SamoBot.Core.Api.csproj", "src/SamoBot.Core.Api/"]
 COPY ["src/SamoBot.Core.Adapters/SamoBot.Core.Adapters.csproj", "src/SamoBot.Core.Adapters/"]
 COPY ["src/SamoBot.Core/SamoBot.Core.csproj", "src/SamoBot.Core/"]
+COPY ["src/SamoBot.Core.Contracts/SamoBot.Core.Contracts.csproj", "src/SamoBot.Core.Contracts/"]
 COPY ["src/SamoBot.Hosting/SamoBot.Hosting.csproj", "src/SamoBot.Hosting/"]
 RUN dotnet restore "src/SamoBot.Core.Api/SamoBot.Core.Api.csproj"
 COPY . .

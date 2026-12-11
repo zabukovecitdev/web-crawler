@@ -1,11 +1,6 @@
-using SamoBot.Core.Domain;
+namespace SamoBot.Core.Contracts;
 
-namespace SamoBot.Core.Api.Contracts;
-
-public sealed record StartCrawlBody(string? ConversationId, string? Url, string? Scope, int? MaxPages, int? MaxDepth)
-{
-    public CrawlRequest ToRequest() => new(ConversationId, Url, Scope, MaxPages, MaxDepth);
-}
+public sealed record StartCrawlBody(string? ConversationId, string? Url, string? Scope, int? MaxPages, int? MaxDepth);
 
 public sealed record ProgressDto(
     int Discovered,
@@ -48,3 +43,19 @@ public sealed record PageDto(
     string Markdown);
 
 public sealed record ContentDto(Guid Id, string Status, bool Done, int Pages, IReadOnlyList<PageDto> Items, string? NextCursor);
+
+public sealed record CrawlSummaryDto(
+    Guid Id,
+    string Status,
+    bool Done,
+    string ConversationId,
+    string Url,
+    string Scope,
+    int MaxPages,
+    int MaxDepth,
+    string? Error,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt,
+    CrawlLinks Links);
+
+public sealed record CrawlListDto(IReadOnlyList<CrawlSummaryDto> Items, string? NextCursor);

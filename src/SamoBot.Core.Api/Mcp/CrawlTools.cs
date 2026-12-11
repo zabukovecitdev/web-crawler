@@ -3,6 +3,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using SamoBot.Core.Api.Contracts;
 using SamoBot.Core.Api.Controllers;
+using SamoBot.Core.Contracts;
 using SamoBot.Core.Jobs;
 
 namespace SamoBot.Core.Api.Mcp;

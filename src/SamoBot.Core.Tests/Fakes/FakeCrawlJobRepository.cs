@@ -32,6 +32,17 @@ public sealed class FakeCrawlJobRepository : ICrawlJobRepository
     public Task<CrawlJob?> FindByKey(string idempotencyKey, CancellationToken ct) =>
         Task.FromResult(_jobs.FirstOrDefault(stored => stored.Key == idempotencyKey)?.Job);
 
+    public Task<IReadOnlyList<CrawlJob>> List(string owner, long beforeId, int limit, CancellationToken ct)
+    {
+        IReadOnlyList<CrawlJob> rows = _jobs
+            .Select(stored => stored.Job)
+            .Where(job => job.Owner == owner && (beforeId == 0 || job.Id < beforeId))
+            .OrderByDescending(job => job.Id)
+            .Take(limit)
+            .ToList();
+        return Task.FromResult(rows);
+    }
+
     public Task<CrawlJob> InsertOrGet(CrawlJob job, CancellationToken ct)
     {
         var raced = Race?.Invoke(job);

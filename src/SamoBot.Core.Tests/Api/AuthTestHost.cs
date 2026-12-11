@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using SamoBot.Core.Api.Authentication;
 using SamoBot.Core.Api.Controllers;
 using SamoBot.Core.Api.Hosting;
+using SamoBot.Hosting;
 
 namespace SamoBot.Core.Tests.Api;
 

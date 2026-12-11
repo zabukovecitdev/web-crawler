@@ -1,7 +1,10 @@
 using System.Net;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace SamoBot.Core.Api.Hosting;
+namespace SamoBot.Hosting;
 
 public sealed class ForwardedHeadersSettings
 {

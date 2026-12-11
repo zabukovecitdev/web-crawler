@@ -8,6 +8,8 @@ public interface ICrawlJobRepository
 
     Task<CrawlJob?> FindByKey(string idempotencyKey, CancellationToken ct);
 
+    Task<IReadOnlyList<CrawlJob>> List(string owner, long beforeId, int limit, CancellationToken ct);
+
     Task<CrawlJob> InsertOrGet(CrawlJob job, CancellationToken ct);
 
     Task Retire(int jobId, CancellationToken ct);

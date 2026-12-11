@@ -66,6 +66,19 @@ public sealed class CrawlService(
             : new ContentPage(view, [], null, CursorInvalid: true);
     }
 
+    public async Task<JobList> List(string owner, string? cursor, int? limit, CancellationToken ct)
+    {
+        if (!ContentCursor.TryDecode(cursor, out var beforeId))
+        {
+            return new JobList([], null, CursorInvalid: true);
+        }
+
+        var size = Math.Clamp(limit ?? DefaultPageLimit, 1, MaxPageLimit);
+        var rows = await jobs.List(owner, beforeId, size + 1, ct);
+        var page = rows.Take(size).ToList();
+        return new JobList(page, rows.Count > size ? ContentCursor.Encode(page[^1].Id) : null);
+    }
+
     public async Task<CrawlView?> Cancel(Guid token, CancellationToken ct)
     {
         var job = await jobs.FindByToken(token, ct);

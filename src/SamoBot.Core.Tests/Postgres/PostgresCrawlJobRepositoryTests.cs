@@ -144,6 +144,23 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
         (await Count("""SELECT count(*) FROM "DiscoveredUrls" """)).Should().Be(0);
     }
 
+    [Fact]
+    public async Task ListReturnsTheOwnersJobsNewestFirstBeforeTheGivenId()
+    {
+        var a = await Jobs().InsertOrGet(TestJobs.Page("https://a.example/"), default);
+        var b = await Jobs().InsertOrGet(TestJobs.Page("https://b.example/"), default);
+        var c = await Jobs().InsertOrGet(TestJobs.Page("https://c.example/"), default);
+        var spec = TestJobs.Spec("https://d.example/");
+        await Jobs().InsertOrGet(CrawlJob.Create(spec, "someone-else", TestData.Now, TestJobs.Limits.Retention), default);
+
+        var top = await Jobs().List("owner", 0, 2, default);
+        var rest = await Jobs().List("owner", b.Id, 10, default);
+
+        top.Select(job => job.Token).Should().Equal(c.Token, b.Token);
+        rest.Select(job => job.Token).Should().Equal(a.Token);
+        top[0].Url.Should().Be("https://c.example/");
+    }
+
     private Task<int> InsertPage(int jobId) =>
         PostgresTestData.Scalar<int>(
             postgres.DataSource,

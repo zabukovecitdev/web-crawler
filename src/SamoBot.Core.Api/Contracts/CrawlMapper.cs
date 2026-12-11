@@ -1,3 +1,4 @@
+using SamoBot.Core.Contracts;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
 
@@ -7,10 +8,14 @@ public static class CrawlMapper
 {
     public const string BasePath = "/v1/crawls";
 
+    public static CrawlRequest ToRequest(this StartCrawlBody body) =>
+        new(body.ConversationId, body.Url, body.Scope, body.MaxPages, body.MaxDepth);
+
+    public static CrawlListDto ToDto(JobList list) => new(list.Jobs.Select(ToSummary).ToList(), list.NextCursor);
+
     public static CrawlDto ToDto(CrawlView view)
     {
         var job = view.Job;
-        var self = $"{BasePath}/{job.Token}";
         return new CrawlDto(
             job.Token,
             job.Status.Word(),
@@ -26,7 +31,7 @@ public static class CrawlMapper
             job.StartedAt,
             job.CompletedAt,
             job.ExpiresAt,
-            new CrawlLinks(self, $"{self}/content"));
+            Links(job.Token));
     }
 
     public static ContentDto ToDto(ContentPage page) => new(
@@ -36,6 +41,26 @@ public static class CrawlMapper
         page.Crawl.Progress.Pages,
         page.Pages.Select(ToDto).ToList(),
         page.NextCursor);
+
+    private static CrawlSummaryDto ToSummary(CrawlJob job) => new(
+        job.Token,
+        job.Status.Word(),
+        job.Status.IsDone(),
+        job.ConversationId,
+        job.Url,
+        job.Scope.Name(),
+        job.MaxPages,
+        job.MaxDepth,
+        job.Error,
+        job.CreatedAt,
+        job.CompletedAt,
+        Links(job.Token));
+
+    private static CrawlLinks Links(Guid token)
+    {
+        var self = $"{BasePath}/{token}";
+        return new CrawlLinks(self, $"{self}/content");
+    }
 
     private static ProgressDto ToDto(CrawlProgress progress) => new(
         progress.Discovered,

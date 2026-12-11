@@ -11,6 +11,12 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
 
     private const string ByKeySql = $"""SELECT {CrawlJobSql.Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."IdempotencyKey" = @Key""";
 
+    private const string ListSql = $"""
+        SELECT {CrawlJobSql.Columns} FROM "{TableNames.CrawlJobs}" j
+        WHERE j."Owner" = @Owner AND (@Before = 0 OR j."Id" < @Before)
+        ORDER BY j."Id" DESC LIMIT @Limit
+        """;
+
     private const string InsertSql = $"""
         INSERT INTO "{TableNames.CrawlJobs}"
             ("Token", "Owner", "ConversationId", "IdempotencyKey", "RequestHash", "Url", "Scope", "MaxPages", "MaxDepth",
@@ -57,6 +63,14 @@ public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : IC
     public Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct) => Single(ByTokenSql, new { Token = token }, ct);
 
     public Task<CrawlJob?> FindByKey(string idempotencyKey, CancellationToken ct) => Single(ByKeySql, new { Key = idempotencyKey }, ct);
+
+    public async Task<IReadOnlyList<CrawlJob>> List(string owner, long beforeId, int limit, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        var rows = await connection.QueryAsync<CrawlJob>(
+            new CommandDefinition(ListSql, new { Owner = owner, Before = beforeId, Limit = limit }, cancellationToken: ct));
+        return rows.ToList();
+    }
 
     public async Task<CrawlJob> InsertOrGet(CrawlJob job, CancellationToken ct)
     {
