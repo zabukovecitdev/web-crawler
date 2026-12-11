@@ -1,6 +1,6 @@
 # API contract
 
-The C# records in `SamoBot.Api/Contracts` serialize as camelCase, ISO 8601 dates. The REST API and the MCP tools return the same
+The C# records in `SamoBot.Core.Api/Contracts` serialize as camelCase, ISO 8601 dates. The REST API and the MCP tools return the same
 shapes, because both call `CrawlService` and map with `CrawlMapper` (ADR 0012, ADR 0019).
 
 Auth: every endpoint and the MCP server need the API key, as the header `X-Api-Key` or as `Authorization: Bearer <key>`.

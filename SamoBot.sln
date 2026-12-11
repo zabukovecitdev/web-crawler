@@ -1,18 +1,18 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Tests", "src\SamoBot.Tests\SamoBot.Tests.csproj", "{CF4C2AD6-5D15-4E53-AFC1-F9A9B22D4B7C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Core.Tests", "src\SamoBot.Core.Tests\SamoBot.Core.Tests.csproj", "{CF4C2AD6-5D15-4E53-AFC1-F9A9B22D4B7C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Migrations", "src\SamoBot.Migrations\SamoBot.Migrations.csproj", "{7B0CCCF3-C94E-4572-925D-58DC79721CBC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Core.Migrations", "src\SamoBot.Core.Migrations\SamoBot.Core.Migrations.csproj", "{7B0CCCF3-C94E-4572-925D-58DC79721CBC}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Api", "src\SamoBot.Api\SamoBot.Api.csproj", "{479C25F2-8F45-46C2-B859-E1B6E52CC76B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Core.Api", "src\SamoBot.Core.Api\SamoBot.Core.Api.csproj", "{479C25F2-8F45-46C2-B859-E1B6E52CC76B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Core", "src\SamoBot.Core\SamoBot.Core.csproj", "{9D896ECA-322C-4F48-8433-B46B4E1C03D3}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Adapters", "src\SamoBot.Adapters\SamoBot.Adapters.csproj", "{05F1A80A-650E-4000-A79F-9D7BDEA30BD6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Core.Adapters", "src\SamoBot.Core.Adapters\SamoBot.Core.Adapters.csproj", "{05F1A80A-650E-4000-A79F-9D7BDEA30BD6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Worker", "src\SamoBot.Worker\SamoBot.Worker.csproj", "{287202C3-3859-4881-ADD6-CE0F446BA95A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Core.Worker", "src\SamoBot.Core.Worker\SamoBot.Core.Worker.csproj", "{287202C3-3859-4881-ADD6-CE0F446BA95A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamoBot.Analyzers", "src\SamoBot.Analyzers\SamoBot.Analyzers.csproj", "{8AF41346-A82A-46F1-9522-61D505DDE154}"
 EndProject

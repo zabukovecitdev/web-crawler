@@ -8,7 +8,7 @@ Status: Accepted
 
 ## Decision
 
-- The JSON shapes are `CrawlDto` and `ContentDto` (`SamoBot.Api/Contracts`), described in `docs/api-contract.md`. The REST API and
+- The JSON shapes are `CrawlDto` and `ContentDto` (`SamoBot.Core.Api/Contracts`), described in `docs/api-contract.md`. The REST API and
   the MCP tools return the same records through `CrawlMapper`, so an agent reads one shape whichever way it calls.
 - `CrawlsControllerTests` and `CrawlToolsTests` pin the fields that clients read: `id`, `status`, `done`, `progress`, `error`,
   `links`, `items[].markdown` and `nextCursor`. Renaming one is a breaking change.

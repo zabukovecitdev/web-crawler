@@ -63,7 +63,7 @@ comment in.
 
 ```bash
 dotnet build SamoBot.sln -warnaserror
-dotnet test src/SamoBot.Tests --no-build --filter "Category!=Integration"
+dotnet test src/SamoBot.Core.Tests --no-build --filter "Category!=Integration"
 ```
 
 ## 6. Report

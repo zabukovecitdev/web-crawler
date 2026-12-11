@@ -113,10 +113,10 @@ The dashboard keeps its numeric routes, and the status response carries both.
 1. `src/SamoBot.Core/Domain/CrawlSettings.cs`: one property with its default.
 2. `src/SamoBot.Core/Domain/CrawlPresetOptions.cs`: one line in each built-in preset whose value differs from the default.
 3. The code that enforces it: `JobScope` or `CrawlOutcome` for a rule per link, `CrawlStatusService` for the status, a constant in
-   `src/SamoBot.Adapters/Postgres/JobSettingsSql.cs` when a query needs the value.
+   `src/SamoBot.Core.Adapters/Postgres/JobSettingsSql.cs` when a query needs the value.
 4. If a request may replace it: its name in `OverridableSettings`, its field in `CreateCrawlRequest`, one line in
    `CrawlRequestMapper.Overrides`, and its range in `CrawlPresetValidator`.
-5. The DTO: `CrawlSettingsDto` in `src/SamoBot.Api/Contracts/CrawlModeContracts.cs`, the type `CrawlSettings` in
+5. The DTO: `CrawlSettingsDto` in `src/SamoBot.Core.Api/Contracts/CrawlModeContracts.cs`, the type `CrawlSettings` in
    `src/frontend/src/types/api.ts`, and the mock in `src/frontend/src/mocks/data/crawlModes.ts`.
 6. Docs: the table above, `docs/api-contract.md` and `docs/operations.md`.
 7. Tests: `CrawlPresetOptionsTests`, `CrawlPresetsConfigurationTests` (the binding pins every setting), the field list of
@@ -148,18 +148,18 @@ of the old version reads the columns that 031 drops (`docs/operations.md`).
 | Concern | Where |
 |---|---|
 | The settings and their defaults | `src/SamoBot.Core/Domain/CrawlSettings.cs`, `RedirectScope.cs` |
-| Presets, locks and limits | `CrawlPreset.cs`, `CrawlPresetOptions.cs`, `CrawlLimits.cs`, `OverridableSettings.cs` in `Core/Domain`; the start checks in `src/SamoBot.Adapters/Crawling/CrawlPresetValidator.cs` |
-| The request and its overrides | `src/SamoBot.Api/Contracts/CrawlRequestMapper.cs`, `CrawlsController.cs` |
+| Presets, locks and limits | `CrawlPreset.cs`, `CrawlPresetOptions.cs`, `CrawlLimits.cs`, `OverridableSettings.cs` in `Core/Domain`; the start checks in `src/SamoBot.Core.Adapters/Crawling/CrawlPresetValidator.cs` |
+| The request and its overrides | `src/SamoBot.Core.Api/Contracts/CrawlRequestMapper.cs`, `CrawlsController.cs` |
 | `GET /crawl-modes` and the settings DTO | `CrawlModesController.cs`, `Contracts/CrawlModeContracts.cs` |
 | The status | `src/SamoBot.Core/Jobs/CrawlStatusService.cs`, `JobLinkReaderExtensions.cs` (`FinalLink`), `LinkReasons.cs`, `Api/Controllers/CrawlStatusController.cs` |
 | What the settings do to links | `Core/Parsing/JobScope.cs`, `Core/Domain/CrawlOutcome.cs` (redirects), `Adapters/Postgres/NewUrlInserter.cs`, `JobSettingsSql.cs` |
 | Frontier, redirects and completion | `Adapters/Postgres/PostgresUrlFrontier.cs`, `PostgresCrawlJobRepository.cs` (`CompleteSql`) |
 | Sitemap seeding | `Core/Sitemaps/SiteSeeder.cs`, `SiteSeedBatchHandler.cs`; `Adapters/Postgres/PostgresSiteSeedStore.cs`, `SeedSql.cs`, `JobLock.cs`; ADR 0008 |
-| Schema | `src/SamoBot.Migrations/Migrations/031_AddCrawlModes.cs`, `032_AddSitemapUrlsHostIdIndex.cs` |
+| Schema | `src/SamoBot.Core.Migrations/Migrations/031_AddCrawlModes.cs`, `032_AddSitemapUrlsHostIdIndex.cs` |
 | The dashboard flow | `src/frontend/src/features/crawl/`: `NewCrawlDialog.tsx`, `ModePicker.tsx`, `ModeSettingsForm.tsx`, `crawl-modes.ts` (form rules), `crawl-problems.ts` (server field errors) |
 | The status view | `CrawlModeSection.tsx`, `PageResultCard.tsx`, `crawl-status.ts`, `useCrawlStatus.ts` (polling) |
 | Mocks for the dashboard | `src/frontend/src/mocks/data/crawlModes.ts`, `crawls.ts`, `mocks/handlers/crawls.ts` |
-| Tests | `src/SamoBot.Tests`: `Api/Crawl*Tests.cs`, `Domain/CrawlPresetOptionsTests.cs`, `Composition/CrawlPreset*Tests.cs`, `Jobs/CrawlStatusServiceTests.cs`, `Postgres/PostgresSiteSeed*Tests.cs`, `PostgresNewPresetTests.cs`; the frontend `*.test.ts(x)` beside their files; `scripts/smoke-test.sh` |
+| Tests | `src/SamoBot.Core.Tests`: `Api/Crawl*Tests.cs`, `Domain/CrawlPresetOptionsTests.cs`, `Composition/CrawlPreset*Tests.cs`, `Jobs/CrawlStatusServiceTests.cs`, `Postgres/PostgresSiteSeed*Tests.cs`, `PostgresNewPresetTests.cs`; the frontend `*.test.ts(x)` beside their files; `scripts/smoke-test.sh` |
 
 ## Alternatives considered
 

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SamoBot.Core.Api\SamoBot.Core.Api.csproj" />
+    <ProjectReference Include="..\SamoBot.Core.Adapters\SamoBot.Core.Adapters.csproj" />
+    <ProjectReference Include="..\SamoBot.Core\SamoBot.Core.csproj" />
+    <ProjectReference Include="..\SamoBot.Hosting\SamoBot.Hosting.csproj" />
+    <ProjectReference Include="..\SamoBot.Core.Migrations\SamoBot.Core.Migrations.csproj" />
+    <ProjectReference Include="..\SamoBot.Core.Worker\SamoBot.Core.Worker.csproj" />
+  </ItemGroup>
+
+</Project>

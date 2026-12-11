@@ -94,8 +94,8 @@ Swagger is served only in Development (`dotnet run`).
 
 ```bash
 dotnet build SamoBot.sln -warnaserror
-dotnet test src/SamoBot.Tests --filter "Category!=Integration"
-dotnet test src/SamoBot.Tests --filter "Category=Integration"   # needs Docker
+dotnet test src/SamoBot.Core.Tests --filter "Category!=Integration"
+dotnet test src/SamoBot.Core.Tests --filter "Category=Integration"   # needs Docker
 ```
 
 `scripts/smoke-test.sh` checks a running stack end to end: the API probes, the API key, a page crawl of one public page

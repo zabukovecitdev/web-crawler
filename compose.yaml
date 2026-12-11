@@ -26,7 +26,7 @@ services:
     image: samobot-migrations
     build:
       context: .
-      dockerfile: src/SamoBot.Migrations/Dockerfile
+      dockerfile: src/SamoBot.Core.Migrations/Dockerfile
     environment:
       Database__ConnectionString: Host=postgres;Port=5432;Database=samobot;Username=samobot;Password=${POSTGRES_PASSWORD:-samobot}
     depends_on:
@@ -38,7 +38,7 @@ services:
     image: samobot-worker
     build:
       context: .
-      dockerfile: src/SamoBot.Worker/Dockerfile
+      dockerfile: src/SamoBot.Core.Worker/Dockerfile
     environment:
       Database__ConnectionString: Host=postgres;Port=5432;Database=samobot;Username=samobot;Password=${POSTGRES_PASSWORD:-samobot}
       Crawler__MaxPagesPerJob: ${CRAWLER_MAX_PAGES_PER_JOB:-5000}
@@ -54,7 +54,7 @@ services:
     image: samobot-api
     build:
       context: .
-      dockerfile: src/SamoBot.Api/Dockerfile
+      dockerfile: src/SamoBot.Core.Api/Dockerfile
     ports:
       - "127.0.0.1:5080:8080"
     environment:

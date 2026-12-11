@@ -6,7 +6,7 @@ Status: Accepted, amended by [ADR 0019](0019-clean-content-for-agents.md): the l
 
 - `PollingWorker<THandler>` runs each `IWorkHandler` in a loop, and each batch gets its own DI scope. It waits
   `PollingDelays.Idle` (1 s) after an empty batch and `PollingDelays.Error` (5 s) after an exception.
-- The worker runs six loops (`SamoBot.Worker/Program.cs`): crawl, parse, index, job completion, sitemaps and sitemap seeding.
+- The worker runs six loops (`SamoBot.Core.Worker/Program.cs`): crawl, parse, index, job completion, sitemaps and sitemap seeding.
 - Batch sizes are constants of the handlers. `CrawlBatchHandler` claims 20 URLs with a 5-minute lease (`CrawlBatchHandler.Lease`).
   `ParseBatchHandler` claims 10 stored fetches with a 5-minute lease. `IndexBatchHandler` takes 50 pages without a lease.
 - A parse batch runs its pages with `Task.WhenAll`, and the parse queue has no attempt limit. A fetch that always throws fails

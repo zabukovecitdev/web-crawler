@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SamoBot.Core.Adapters\SamoBot.Core.Adapters.csproj" />
+    <ProjectReference Include="..\SamoBot.Core\SamoBot.Core.csproj" />
+    <ProjectReference Include="..\SamoBot.Hosting\SamoBot.Hosting.csproj" />
+  </ItemGroup>
+
+</Project>
