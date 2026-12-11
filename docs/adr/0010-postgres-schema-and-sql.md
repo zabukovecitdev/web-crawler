@@ -1,6 +1,6 @@
 # 0010. PostgreSQL schema, SQL and migrations
 
-Status: Accepted
+Status: Accepted, amended by [ADR 0019](0019-clean-content-for-agents.md): one baseline migration creates the five tables of the clean content schema.
 
 ## Decision
 

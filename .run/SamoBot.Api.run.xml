@@ -1,8 +1,8 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="SamoBot.Api" type="LaunchSettings" factoryName=".NET Launch Settings Profile">
-    <option name="LAUNCH_PROFILE_PROJECT_FILE_PATH" value="$PROJECT_DIR$/src/SamoBot.Api/SamoBot.Api.csproj" />
+  <configuration default="false" name="SamoBot.Core.Api" type="LaunchSettings" factoryName=".NET Launch Settings Profile">
+    <option name="LAUNCH_PROFILE_PROJECT_FILE_PATH" value="$PROJECT_DIR$/src/SamoBot.Core.Api/SamoBot.Core.Api.csproj" />
     <option name="LAUNCH_PROFILE_TFM" value="net10.0" />
-    <option name="LAUNCH_PROFILE_NAME" value="SamoBot.Api" />
+    <option name="LAUNCH_PROFILE_NAME" value="SamoBot.Core.Api" />
     <option name="USE_MONO" value="0" />
     <option name="RUNTIME_ARGUMENTS" value="" />
     <option name="GENERATE_APPLICATIONHOST_CONFIG" value="1" />

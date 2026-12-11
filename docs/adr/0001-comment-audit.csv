@@ -1,198 +1,198 @@
 file,line,lines,category,moved_to,comment
-src/SamoBot.Adapters/AdaptersServiceCollectionExtensions.cs,20,1,Tautology,,"/// <summary>Registers every adapter. The configuration needs the sections Database, MinIO, Meilisearch and ChromeRendering.</summary>"
-src/SamoBot.Adapters/AdaptersServiceCollectionExtensions.cs,48,2,Decision Record,ADR 0002,"// The fetcher does not follow redirects, because the frontier handles them. The robots source follows a few. // Both connect through SafeConnect, so every hop "
-src/SamoBot.Adapters/AdaptersServiceCollectionExtensions.cs,57,1,Decision Record,ADR 0008,"// The sitemap source gets the raw bytes: no redirects and no decompression, so that the parser caps the decompressed size."
-src/SamoBot.Adapters/AdaptersServiceCollectionExtensions.cs,85,1,Tautology,,/// <summary>Registers only the search index. The MCP server needs nothing else.</summary>
-src/SamoBot.Adapters/Browser/BrowserFetcher.cs,12,1,Decision Record,ADR 0003,"/// <summary>Renders a page in a Chrome browser that Playwright reaches over CDP. A render error or a timeout (navigation, or the total cap) gives status code 0"
-src/SamoBot.Adapters/Browser/BrowserFetcher.cs,89,1,Decision Record,ADR 0002,"/// <summary>Service workers would answer requests the guard never sees, and a crawler has no use for downloads.</summary>"
-src/SamoBot.Adapters/Browser/BrowserRequestGuard.cs,7,6,Decision Record,ADR 0002,"/// <summary> /// Validates the host of every request that a browser context makes (navigation, redirect hops, sub-requests, popups) /// with the address policy"
-src/SamoBot.Adapters/Browser/BrowserRequestGuard.cs,15,1,Tautology,,/// <summary>True when the page itself (not only a sub-resource) was refused.</summary>
-src/SamoBot.Adapters/Browser/BrowserRequestGuard.cs,51,1,Decision Record,ADR 0002,"// data: and blob: need no network. Every other scheme (file:, ftp:, ws: ...) is refused."
-src/SamoBot.Adapters/Browser/BrowserRequestGuard.cs,63,1,Decision Record,ADR 0002,"// Our resolver cannot resolve it. Refuse the request, but do not call the page blocked."
-src/SamoBot.Adapters/Browser/ChromeRenderingOptions.cs,7,1,Tautology,,"/// <summary>When set, Playwright connects over CDP (for example http://chrome:9222).</summary>"
-src/SamoBot.Adapters/Browser/ChromeRenderingOptions.cs,10,1,Decision Record,ADR 0003,"/// <summary>The navigation timeout of a page, and the default of every other browser call. Default 30000.</summary>"
-src/SamoBot.Adapters/Browser/ChromeRenderingOptions.cs,13,1,Decision Record,ADR 0003,"/// <summary>One cap around the whole render (connect, navigation, reading the page). Default 45000.</summary>"
-src/SamoBot.Adapters/Browser/ChromeRenderingOptions.cs,18,1,Decision Record,ADR 0006,/// <summary>The one rule that decides if the browser fetcher is in use. The HTTP fetcher is the fallback.</summary>
-src/SamoBot.Adapters/Html/HtmlAgilityPackParser.cs,9,5,Decision Record,ADR 0006,/// <summary> /// Parses HTML with HtmlAgilityPack. The work of each part of the page is in its own extractor. /// A Markdown body is first rendered to HTML (<s
-src/SamoBot.Adapters/Html/HtmlDocumentExtensions.cs,7,1,Tautology,,/// <summary>Selects nodes by XPath. HtmlAgilityPack returns null for no match. This returns an empty sequence.</summary>
-src/SamoBot.Adapters/Html/MarkdownPage.cs,10,5,Decision Record,ADR 0006,"/// <summary> /// Renders a Markdown body as an HTML page for <see cref=""HtmlAgilityPackParser""/>. The title comes from the front matter /// (<c>title</c>) or e"
-src/SamoBot.Adapters/Html/PageMetadata.cs,7,1,Tautology,,/// <summary>The single-value metadata of a page.</summary>
-src/SamoBot.Adapters/Html/PageMetadata.cs,19,1,Tautology,,"/// <summary>The href of the first link whose rel contains ""canonical"", in any case and next to other values.</summary>"
-src/SamoBot.Adapters/Html/PageMetadata.cs,25,1,Decision Record,ADR 0006,/// <summary>The href of the first &lt;base&gt; with one; browsers ignore the others.</summary>
-src/SamoBot.Adapters/Html/PageMetadata.cs,28,1,Decision Record,ADR 0005,"/// <summary>Every meta tag with a name or http-equiv, as written. Interpreting them is the job of the crawl directives.</summary>"
-src/SamoBot.Adapters/Html/PageReferences.cs,6,1,Tautology,,/// <summary>The links and images of a page.</summary>
-src/SamoBot.Adapters/Html/PageText.cs,8,1,Tautology,,/// <summary>The readable text of a page: headings and body text.</summary>
-src/SamoBot.Adapters/Html/StructuredData.cs,6,1,Tautology,,"/// <summary>Machine-readable data of a page: Open Graph, Twitter cards and JSON-LD.</summary>"
-src/SamoBot.Adapters/Http/BodyReader.cs,5,1,Tautology,,"/// <summary>Reads at most <paramref name=""limit""/> bytes. It stops reading after the limit.</summary>"
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,3,1,Tautology,,/// <summary>Network safety settings of the crawler (configuration section <c>Crawler</c>).</summary>
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,8,4,Decision Record,ADR 0002,"/// <summary> /// Development and tests only. When true, the address policy allows every address (loopback, private, metadata). /// The worker and the API log a"
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,14,4,Decision Record,ADR 0002,/// <summary> /// Use the system or environment HTTP proxy for fetching. Default false. A proxy would make the connect check /// see the proxy address instead o
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,20,4,Decision Record,ADR 0002,/// <summary> /// How long resolved addresses of a host are reused before DNS is asked again. Default 60. 0 turns the cache off. /// Cached addresses are checke
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,26,4,Decision Record,ADR 0004,"/// <summary> /// The cap of the adaptive part of the delay between requests to a host (slow host, failures). Default 60. /// The delay of robots.txt is always "
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,32,4,Decision Record,ADR 0004,/// <summary> /// Added to the longest possible fetch (the larger of the request deadline and the browser total deadline) to get the /// in-flight hold of a hos
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,38,1,Decision Record,ADR 0003,/// <summary>DNS resolution and connect together. Default 5. 0 turns it off.</summary>
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,41,1,Decision Record,ADR 0003,/// <summary>From sending the request until the response headers arrive. Default 10. 0 turns it off.</summary>
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,44,1,Decision Record,ADR 0003,"/// <summary>One deadline for a whole page request, the body read included. Default 20. 0 turns it off.</summary>"
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,47,1,Decision Record,ADR 0003,"/// <summary>One deadline for a robots.txt request (each of the https and http attempts), body included. Default 10.</summary>"
-src/SamoBot.Adapters/Http/CrawlerNetworkOptions.cs,50,1,Decision Record,ADR 0003,"/// <summary>One deadline for each sitemap file, body included. Default 30.</summary>"
-src/SamoBot.Adapters/Http/HttpFetcher.cs,10,7,Decision Record,ADR 0003,/// <summary> /// Downloads a URL with a plain HTTP request. It does not follow redirects. The frontier decides what to do with them. /// A network error or a t
-src/SamoBot.Adapters/Http/HttpFetcher.cs,27,4,Decision Record,ADR 0006,"/// <summary> /// Asks for the media types that <see cref=""StoredMediaTypes""/> keeps: HTML first, then Markdown, then plain text. A server /// that negotiates o"
-src/SamoBot.Adapters/Http/HttpFetcher.cs,94,1,Tautology,,/// <summary>Retry-After is delta seconds or an HTTP date. A date in the past gives zero.</summary>
-src/SamoBot.Adapters/Http/HttpRobotsSource.cs,9,7,Decision Record,ADR 0003,"/// <summary> /// Downloads robots.txt. The host key can include a non-default port, so the source tries https first and then http. /// A found file gives its r"
-src/SamoBot.Adapters/Http/HttpSitemapSource.cs,8,5,Decision Record,ADR 0008,"/// <summary> /// Downloads one sitemap. It does not follow redirects and does not decompress, so the parser sees the raw bytes and caps /// the decompressed si"
-src/SamoBot.Adapters/Http/IDnsResolver.cs,5,1,Tautology,,/// <summary>Resolves a host name to all of its addresses. A small seam so that tests can fake DNS.</summary>
-src/SamoBot.Adapters/Http/ISocketConnector.cs,6,1,Tautology,,/// <summary>Opens a TCP connection to one address. A small seam so that tests need no network.</summary>
-src/SamoBot.Adapters/Http/MemoryHostAddressCache.cs,6,5,Decision Record,ADR 0002,"/// <summary> /// A small in-memory layer in front of another cache, so that a connect does not query PostgreSQL each time. /// It keeps what it saw or saved an"
-src/SamoBot.Adapters/Http/NetworkSafetyWarning.cs,9,1,Tautology,,/// <summary>Call once after the host is built. It logs a warning when the address policy is switched off.</summary>
-src/SamoBot.Adapters/Http/RequestDeadline.cs,3,7,Decision Record,ADR 0003,"/// <summary> /// The time limits of one HTTP request. One total deadline covers everything, the body read included, and a shorter /// first-byte deadline cover"
-src/SamoBot.Adapters/Http/RequestDeadline.cs,25,1,Tautology,,/// <summary>Switches the first-byte deadline off. The total deadline keeps running.</summary>
-src/SamoBot.Adapters/Http/RequestDeadline.cs,30,1,Tautology,,"/// <summary>True when the exception, or one of its inner exceptions, is the timeout of <see cref=""SafeConnect""/>.</summary>"
-src/SamoBot.Adapters/Http/RequestDeadline.cs,61,1,Decision Record,ADR 0003,// The request finished while the timer fired.
-src/SamoBot.Adapters/Http/SafeConnect.cs,7,9,Decision Record,ADR 0002,"/// <summary> /// The <see cref=""SocketsHttpHandler.ConnectCallback""/> of the crawler. It takes the allowed addresses of the host /// (cached or from DNS), and "
-src/SamoBot.Adapters/Http/SafeHttpClientExtensions.cs,10,1,Tautology,,"/// <summary>Registers the pieces of the connect-time address check (options, DNS, <see cref=""SafeConnect""/>).</summary>"
-src/SamoBot.Adapters/Http/SafeHttpClientExtensions.cs,20,6,Decision Record,ADR 0002,"/// <summary> /// The one way to add an HTTP client that fetches from the open web (fetcher, robots, sitemaps). /// Every connection of the client, redirect hop"
-src/SamoBot.Adapters/Http/SafeHttpClientExtensions.cs,32,1,Decision Record,ADR 0003,"// a RequestDeadline enforces the deadlines, the body read included"
-src/SamoBot.Adapters/Http/SafeResolver.cs,9,1,Decision Record,ADR 0002,"/// <summary>The allowed addresses of a host, and whether they came from the cache (a failed connect may then retry with fresh DNS).</summary>"
-src/SamoBot.Adapters/Http/SafeResolver.cs,12,5,Decision Record,ADR 0002,"/// <summary> /// Gives the addresses that the crawler may connect to. Cached addresses (younger than <c>Crawler:DnsCacheMinutes</c>) /// are used before DNS, a"
-src/SamoBot.Adapters/Http/SafeResolver.cs,23,1,Tautology,,"/// <summary>Throws <see cref=""BlockedAddressException""/> when the host has no allowed address.</summary>"
-src/SamoBot.Adapters/Http/SafeResolver.cs,35,1,Decision Record,ADR 0002,"/// <summary>Resolves with DNS, ignores the cache, stores the allowed addresses. When none is allowed it clears the cache and throws.</summary>"
-src/SamoBot.Adapters/Http/SafeResolver.cs,55,1,Decision Record,ADR 0002,"/// <summary>True when every address of the host is allowed. The browser needs this, because it picks the address itself. DNS only, no cache.</summary>"
-src/SamoBot.Adapters/Http/SafeResolver.cs,76,1,Tautology,,/// <summary>The cached addresses that are still fresh and still allowed. Empty means: resolve again.</summary>
-src/SamoBot.Adapters/Markdown/HtmlCleaner.cs,6,1,Tautology,,"/// <summary>Prepares page HTML for the Markdown converter: picks the main content, removes noise and makes URLs absolute.</summary>"
-src/SamoBot.Adapters/Markdown/HtmlCleaner.cs,53,1,Decision Record,ADR 0006,"/// <summary>One walk over the tree: removes noise and cleans images. The anchors are cleaned after it, because an anchor is empty only once its images are know"
-src/SamoBot.Adapters/Markdown/MarkdownTidy.cs,5,1,Tautology,,"/// <summary>Normalises Markdown text: line endings, trailing spaces, blank lines and empty links and bullets.</summary>"
-src/SamoBot.Adapters/Markdown/ReverseMarkdownConverter.cs,6,1,Decision Record,ADR 0006,"/// <summary>HTML to Markdown in three steps: <see cref=""HtmlCleaner""/> removes the noise and makes URLs absolute, ReverseMarkdown converts, <see cref=""Markdown"
-src/SamoBot.Adapters/Markdown/ReverseMarkdownConverter.cs,11,1,Decision Record,ADR 0006,// Flavor = MarkdownFlavor.GitHub makes 6.3.0 return the HTML unconverted. GithubFlavored gives the same pipe tables and fenced code.
-src/SamoBot.Adapters/Markdown/ReverseMarkdownConverter.cs,26,1,Decision Record,ADR 0006,"// A new converter for each call: the library does not document its thread safety, and this class is a singleton."
-src/SamoBot.Adapters/Postgres/AnalyticsSql.cs,3,4,Decision Record,ADR 0010,/// <summary> /// The SQL of the analytics read model. Every query reads UrlFetches in a FetchedAt window (IX_UrlFetches_FetchedAt) /// and joins DiscoveredUrls
-src/SamoBot.Adapters/Postgres/AnalyticsSql.cs,65,1,Tautology,,"/// <summary>The media type without parameters, lower case. Missing types group as unknown.</summary>"
-src/SamoBot.Adapters/Postgres/AnalyticsSql.cs,77,4,Decision Record,ADR 0010,"/// <summary> /// Buckets are UTC. The series runs from the first bucket of the window to the bucket of @To, one row per bucket, /// with zero where nothing was"
-src/SamoBot.Adapters/Postgres/DapperTypeHandlers.cs,10,1,Decision Record,ADR 0010,"/// <summary>Maps JSON text columns to their types: string lists, kept response headers and page policies. Dapper keeps the handlers in global state.</summary>"
-src/SamoBot.Adapters/Postgres/DapperTypeHandlers.cs,49,1,Excuse,#41,/// <summary>A missing or unreadable policy (a page parsed before policies were stored) is the default policy.</summary>
-src/SamoBot.Adapters/Postgres/LikePattern.cs,3,1,Decision Record,ADR 0010,/// <summary>Builds a LIKE pattern from user text. The text matches literally; only the outer wildcards remain.</summary>
-src/SamoBot.Adapters/Postgres/NewUrlInserter.cs,9,4,Decision Record,ADR 0010,/// <summary> /// The one place that adds URLs to the frontier. It applies the scope of the job: /// the allowed hosts and the maximum number of URLs. It also a
-src/SamoBot.Adapters/Postgres/PageLinkWriter.cs,7,4,Decision Record,ADR 0010,/// <summary> /// Replaces the stored links of one page inside the caller's transaction. The new links are upserted in one statement /// (a link that was alread
-src/SamoBot.Adapters/Postgres/PageRow.cs,5,1,Tautology,,/// <summary>The stored link counts of a page.</summary>
-src/SamoBot.Adapters/Postgres/PageRow.cs,8,1,Tautology,,/// <summary>One page query row. The parsed columns are only set by the detail query.</summary>
-src/SamoBot.Adapters/Postgres/PageSql.cs,3,1,Decision Record,ADR 0010,/// <summary>The SQL of the page read model. A page is a DiscoveredUrls row; its latest fetch is the row at LastFetchId.</summary>
-src/SamoBot.Adapters/Postgres/PageSql.cs,62,2,Decision Record,ADR 0010,"// Incoming links of a page: the md5 equality uses the index, the text equality rules out a collision. // Only pages of the same job count: the same normalized "
-src/SamoBot.Adapters/Postgres/ParsedPageMapper.cs,7,4,Excuse,#41,/// <summary> /// Maps the JSON text columns of a parsed document. The link counts come from the Links table (0 for pages parsed before it existed). /// A colum
-src/SamoBot.Adapters/Postgres/ParsedPageMapper.cs,36,4,Excuse,#41,"/// <summary> /// The directives that applied, with their source. Pages parsed before policies were stored show the robots meta /// content that was stored then"
-src/SamoBot.Adapters/Postgres/PostgresAnalyticsReader.cs,8,1,Tautology,,/// <summary>Read-only crawl analytics over UrlFetches.</summary>
-src/SamoBot.Adapters/Postgres/PostgresCrawlEventPublisher.cs,11,4,Decision Record,ADR 0010,"/// <summary> /// Stores a job event and tells the listeners with <c>pg_notify</c>. /// The notification is the flat event JSON of <see cref=""CrawlEventEnvelope"
-src/SamoBot.Adapters/Postgres/PostgresCrawlEventPublisher.cs,19,1,Decision Record,ADR 0010,"// PostgreSQL rejects a notification of 8000 bytes or more. The event is stored anyway, and the poll endpoint returns it."
-src/SamoBot.Adapters/Postgres/PostgresCrawlJobRepository.cs,37,2,Decision Record,ADR 0011,"// A job is finished when no URL is in flight, no URL waits for its first fetch or for a retry, // and no fetched page waits for the parser. The parser can stil"
-src/SamoBot.Adapters/Postgres/PostgresHostAddressCache.cs,8,5,Decision Record,ADR 0002,"/// <summary> /// Stores the resolved addresses in the Hosts table. The cache key is the DNS name. A row of the host key /// (the authority, with or without a p"
-src/SamoBot.Adapters/Postgres/PostgresHostAddressCache.cs,55,1,Tautology,,/// <summary>An address that does not parse is dropped. The caller then resolves again.</summary>
-src/SamoBot.Adapters/Postgres/PostgresHostAddressCache.cs,64,1,Tautology,,/// <summary>The cached columns of a Hosts row. Dapper fills the properties.</summary>
-src/SamoBot.Adapters/Postgres/PostgresIndexBacklog.cs,8,1,Decision Record,ADR 0010,"/// <summary>The pages that wait for the search index. Indexing is idempotent, so a claim needs no lease.</summary>"
-src/SamoBot.Adapters/Postgres/PostgresJobLinkReader.cs,9,4,Decision Record,ADR 0011,"/// <summary> /// Reads the links of crawl jobs with their state. The state is one SQL expression (<see cref=""StateExpression""/>), used by the /// list, its fil"
-src/SamoBot.Adapters/Postgres/PostgresJobLinkReader.cs,15,2,Decision Record,ADR 0011,"// The order matters: the frontier state comes first (in flight, waiting for a retry, queued, stopped for good), // then the last fetch, then the parsed documen"
-src/SamoBot.Adapters/Postgres/PostgresJobPageReader.cs,8,1,Tautology,,/// <summary>Read-only queries for the dashboard.</summary>
-src/SamoBot.Adapters/Postgres/PostgresJobProgressReader.cs,8,6,Decision Record,ADR 0011,/// <summary> /// Reads the live counters of one job with one query. The counts come from the frontier and from the fetches of the job. /// A URL counts by its 
-src/SamoBot.Adapters/Postgres/PostgresPageReader.cs,8,1,Tautology,,/// <summary>Read-only queries about crawled pages.</summary>
-src/SamoBot.Adapters/Postgres/PostgresParseBacklog.cs,10,1,Decision Record,ADR 0010,"/// <summary>The parse work queue. A fetch is claimed with a lease. One transaction stores the page with its policy, its links and the parsed mark.</summary>"
-src/SamoBot.Adapters/Postgres/PostgresParseBacklog.cs,58,1,Decision Record,ADR 0010,"/// <summary>A canonical URL longer than the column is dropped, not cut: a cut URL would point somewhere else.</summary>"
-src/SamoBot.Adapters/Postgres/PostgresRobotsStore.cs,8,1,Decision Record,ADR 0004,/// <summary>Stores the robots.txt rules of each host. A crawl delay in the rules also sets the delay of the host.</summary>
-src/SamoBot.Adapters/Postgres/PostgresRobotsStore.cs,59,1,Tautology,,/// <summary>The row of a stored robots.txt. Dapper fills the properties.</summary>
-src/SamoBot.Adapters/Postgres/PostgresServiceCollectionExtensions.cs,11,1,Tautology,,/// <summary>Registers the shared data source. Each repository opens its own connection from it.</summary>
-src/SamoBot.Adapters/Postgres/PostgresSiteReader.cs,8,1,Tautology,,/// <summary>Read-only queries about sites. A site is a host.</summary>
-src/SamoBot.Adapters/Postgres/PostgresSitemapReader.cs,8,4,Decision Record,ADR 0008,/// <summary> /// Read-only queries about the stored sitemaps of a host. A sitemap URL counts as crawled when a page of the host /// with the same normalized UR
-src/SamoBot.Adapters/Postgres/PostgresSitemapReader.cs,66,1,Tautology,,/// <summary>The row of a stored sitemap file. Dapper fills the properties.</summary>
-src/SamoBot.Adapters/Postgres/PostgresSitemapReader.cs,79,1,Tautology,,/// <summary>The counts row of a host. Dapper fills the properties.</summary>
-src/SamoBot.Adapters/Postgres/PostgresSitemapStore.cs,10,4,Decision Record,ADR 0008,"/// <summary> /// The sitemap queue and storage. One row in SitemapRequests per host is the queue. A claim sets a lease with /// FOR UPDATE SKIP LOCKED, like th"
-src/SamoBot.Adapters/Postgres/PostgresSitemapStore.cs,47,2,Decision Record,ADR 0008,"// One statement. The row lock of the UPDATE serializes callers, and RETURNING sees the new value, so the booked slot is the new // NextAllowedAt minus the dela"
-src/SamoBot.Adapters/Postgres/PostgresSitemapStore.cs,70,1,Decision Record,ADR 0008,"// A request made after the claim stays queued (CompletedAt NULL), so the refresh it asked for is not lost."
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,8,4,Decision Record,ADR 0004,"/// <summary> /// The URL frontier in PostgreSQL. A claim takes at most one due URL for each host and locks the host row, /// so that two workers never claim th"
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,56,7,Decision Record,ADR 0004,"// Releasing the in-flight hold: the wait after a request is booked from the time of the completion, and it REPLACES the // hold that the claim booked (GREATEST"
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,69,1,Decision Record,ADR 0004,"// The host row is updated first, like the claim locks the host before its URLs, so that the two never wait for each other."
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,77,1,Decision Record,ADR 0004,"// An outcome with no pacing change (blocked address, robots disallow) still releases the hold, with the base delay."
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,91,2,Decision Record,ADR 0011,"// A requeued link looks like a link that was never fetched (no last fetch), so the queue counters, the completion // check and the dashboard all see it as wait"
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,138,1,Decision Record,ADR 0011,"// LastCrawlAt goes back to null: the URL waits for its first fetch again, so the job does not complete before the fetch."
-src/SamoBot.Adapters/Postgres/PostgresUrlFrontier.cs,175,5,Decision Record,ADR 0004,"/// <summary> /// Every outcome releases the in-flight hold of the host, in the same transaction as the result. The new wait is /// completion time + the delay "
-src/SamoBot.Adapters/Postgres/ResponseHeadersJson.cs,8,1,Tautology,,/// <summary>The kept response headers as a JSON object of name to values. No headers is NULL; unreadable JSON is no headers.</summary>
-src/SamoBot.Adapters/Postgres/ResponseHeadersJson.cs,33,1,Excuse,#41,"/// <summary>The stored page policy. A page parsed before policies were stored, or an unreadable value, has the default policy.</summary>"
-src/SamoBot.Adapters/Postgres/SiteOverviewCache.cs,5,1,Decision Record,ADR 0010,"/// <summary>Keeps the sites overview for a short time. It scans every URL, so one load at a time serves all callers.</summary>"
-src/SamoBot.Adapters/Postgres/SiteSql.cs,5,1,Decision Record,ADR 0010,"/// <summary>The SQL of the site read model. The ORDER BY clauses are fixed text chosen from the enum, never from input.</summary>"
-src/SamoBot.Adapters/Postgres/TableNames.cs,3,1,Decision Record,ADR 0010,/// <summary>The table names for SQL strings. SQL in this project never hard-codes a table name.</summary>
-src/SamoBot.Adapters/Search/IndexedHit.cs,5,1,Tautology,,"/// <summary>A search result as Meilisearch returns it: the stored fields and the highlighted, cropped copy.</summary>"
-src/SamoBot.Adapters/Search/IndexedHit.cs,14,1,Excuse,#41,/// <summary>The snippet limit of the page; -1 (also for documents indexed before the limit existed) means none.</summary>
-src/SamoBot.Adapters/Search/MeilisearchIndex.cs,9,1,Tautology,,"/// <summary>The Meilisearch index of parsed pages. It writes with <see cref=""ISearchIndex""/> and reads with <see cref=""ISearchQuery""/>.</summary>"
-src/SamoBot.Adapters/Search/MeilisearchIndex.cs,62,1,Decision Record,ADR 0007,"/// <summary>A recrawl parses the same URL again. Only the newest parsed document of each URL is sent, because the document id is the URL id.</summary>"
-src/SamoBot.Adapters/Search/MeilisearchPageSearch.cs,9,1,Tautology,,"/// <summary>The dashboard search over the Meilisearch index: highlighted snippets, a host filter and the match count per host.</summary>"
-src/SamoBot.Adapters/Search/MeilisearchPageSearch.cs,28,1,Decision Record,ADR 0007,"/// <summary>The host list ignores the host filter, so the dashboard can still offer the other hosts.</summary>"
-src/SamoBot.Adapters/Search/MeilisearchPageSearch.cs,53,1,Decision Record,ADR 0007,/// <summary>Pages past their unavailable_after date never match; the host filter is added when one is asked for.</summary>
-src/SamoBot.Adapters/Search/MeilisearchPageSearch.cs,57,1,Decision Record,ADR 0007,"/// <summary>The filter value is a quoted string, so a backslash or a quote in a host cannot end it early.</summary>"
-src/SamoBot.Adapters/Search/MeilisearchSettings.cs,6,4,Decision Record,ADR 0007,"/// <summary> /// Applies the index settings once per process, before the first read or write. Applying the same settings again is a no-op /// for Meilisearch, "
-src/SamoBot.Adapters/Search/MeilisearchSettings.cs,15,1,Decision Record,ADR 0007,/// <summary>Hides pages past their unavailable_after date: they stay in the index until the next crawl removes them.</summary>
-src/SamoBot.Adapters/Storage/MinioContentStore.cs,9,1,Tautology,,/// <summary>Stores page content in MinIO. The first save creates the bucket when it does not exist.</summary>
-src/SamoBot.Adapters/Storage/MinioContentStore.cs,72,1,Excuse,#43,// Only HTML pages reach the store. The object name always ends with .html.
-src/SamoBot.Adapters/Storage/ObjectNameGenerator.cs,7,1,Tautology,,"/// <summary>Builds the object name of a stored page: domain, path and a hash of the URL.</summary>"
-src/SamoBot.Api/Authentication/AllowlistStartupCheck.cs,5,1,Tautology,,/// <summary>Warns once at startup when nobody can sign in.</summary>
-src/SamoBot.Api/Authentication/ApiKeyAuthenticationHandler.cs,56,1,Decision Record,ADR 0009,"/// <summary>Compares SHA-256 digests in fixed time, so neither content nor length leaks through timing.</summary>"
-src/SamoBot.Api/Authentication/ApiKeyOptionsValidator.cs,5,4,Decision Record,ADR 0009,/// <summary> /// In Production a configured API key must be long and not a well-known placeholder. An empty key is /// valid: it disables the API key. /// </su
-src/SamoBot.Api/Authentication/AuthOptions.cs,3,1,Decision Record,ADR 0009,/// <summary>Who may sign in. Both lists empty means nobody may (fail closed).</summary>
-src/SamoBot.Api/Authentication/AuthOptions.cs,12,1,Tautology,,"/// <summary>Comma-separated alternative to <see cref=""AllowedEmails""/>, for a single environment variable.</summary>"
-src/SamoBot.Api/Authentication/AuthOptions.cs,15,1,Tautology,,"/// <summary>Comma-separated alternative to <see cref=""AllowedDomains""/>.</summary>"
-src/SamoBot.Api/Authentication/AuthOptions.cs,18,4,Decision Record,ADR 0009,/// <summary> /// Allows the session cookie over plain http outside Development (compose on localhost). /// Leave false behind HTTPS: the cookie is then <c>Secu
-src/SamoBot.Api/Authentication/AuthSchemes.cs,5,1,Decision Record,ADR 0009,"/// <summary>Policy scheme: the API key when <c>X-Api-Key</c> is present, otherwise the cookie.</summary>"
-src/SamoBot.Api/Authentication/AuthServiceCollectionExtensions.cs,36,1,Decision Record,ADR 0009,"/// <summary>Who is calling. Rate limiting goes right after this, so it knows the caller but still sees 401s.</summary>"
-src/SamoBot.Api/Authentication/AuthServiceCollectionExtensions.cs,40,1,Tautology,,"/// <summary>The origin and CSRF checks, then the <c>[Authorize]</c> decision.</summary>"
-src/SamoBot.Api/Authentication/AuthServiceCollectionExtensions.cs,54,1,Tautology,,"/// <summary>Development, or an explicit <c>Auth:AllowInsecureCookie</c>, allows the cookie over plain http.</summary>"
-src/SamoBot.Api/Authentication/CsrfHeaderMiddleware.cs,3,5,Decision Record,ADR 0009,"/// <summary> /// Cookie sessions need CSRF protection on state-changing calls. A cross-site form cannot set a custom /// header, and a cross-site fetch with on"
-src/SamoBot.Api/Authentication/EmailAllowlist.cs,5,4,Decision Record,ADR 0009,"/// <summary> /// Decides whether a Google account may use the dashboard. Empty lists deny everybody. The lists follow /// configuration reloads, so removing an"
-src/SamoBot.Api/Authentication/GoogleIdentity.cs,3,1,Tautology,,/// <summary>The verified facts we keep from a Google ID token.</summary>
-src/SamoBot.Api/Authentication/IGoogleTokenValidator.cs,8,1,Tautology,,"/// <summary>Returns the identity when the token is valid for our client id, otherwise null.</summary>"
-src/SamoBot.Api/Authentication/OriginCheckMiddleware.cs,6,6,Decision Record,ADR 0009,"/// <summary> /// WebSockets are not subject to CORS, and a page on a sibling subdomain sends the session cookie /// (SameSite=Lax is per site, not per origin)."
-src/SamoBot.Api/Authentication/SessionPrincipal.cs,7,1,Tautology,,"/// <summary>Maps between a Google identity, the cookie session claims and the <c>Me</c> response.</summary>"
-src/SamoBot.Api/Authentication/SessionPrincipal.cs,12,1,Decision Record,ADR 0009,"/// <summary>The Google hosted domain, kept so the allowlist can be checked again on every request.</summary>"
-src/SamoBot.Api/Authentication/SessionPrincipal.cs,15,1,Decision Record,ADR 0009,"/// <summary>Unix seconds of the sign-in. Sliding renewal keeps it, so it marks the absolute start.</summary>"
-src/SamoBot.Api/Authentication/SessionPrincipal.cs,18,1,Decision Record,ADR 0009,"/// <summary>A session ends this long after sign-in, however often it is used.</summary>"
-src/SamoBot.Api/Authentication/SessionValidation.cs,8,4,Decision Record,ADR 0009,"/// <summary> /// Runs on every cookie-authenticated request: the account must still be on the allowlist and the /// session must be younger than <see cref=""Ses"
-src/SamoBot.Api/Contracts/AnalyticsContracts.cs,5,1,Tautology,,/// <summary>The parsed query of an analytics request.</summary>
-src/SamoBot.Api/Contracts/AnalyticsContracts.cs,8,1,Tautology,,/// <summary>Turns the query string of the analytics endpoints into a query. A null result means 400.</summary>
-src/SamoBot.Api/Contracts/CrawlJobDto.cs,6,1,Decision Record,ADR 0012,/// <summary>The JSON shape of a job. It matches the TypeScript type <c>CrawlJobDto</c>.</summary>
-src/SamoBot.Api/Contracts/CrawlJobDto.cs,20,1,Tautology,,/// <summary>A job without a summary (just created) has no links yet.</summary>
-src/SamoBot.Api/Contracts/CrawlJobDto.cs,34,1,Tautology,,/// <summary>The host of the first seed URL.</summary>
-src/SamoBot.Api/Contracts/HostKey.cs,3,1,Decision Record,ADR 0012,"/// <summary>Validates and normalizes the {host} route value. Host keys are <see cref=""Uri.Authority""/> values, so they round-trip.</summary>"
-src/SamoBot.Api/Contracts/JobActionResults.cs,7,1,Decision Record,ADR 0012,"/// <summary>The answer to a job action that was refused: 404 for an unknown job, else 409 with the reason.</summary>"
-src/SamoBot.Api/Contracts/JobLinkQueries.cs,5,1,Tautology,,/// <summary>Turns the query string of the job links endpoint into a read-model query.</summary>
-src/SamoBot.Api/Contracts/LinkListQueries.cs,5,1,Tautology,,/// <summary>Turns the query string of the page links endpoint into a read-model query.</summary>
-src/SamoBot.Api/Contracts/PagesContracts.cs,3,1,Tautology,,/// <summary>A stored body read up to a byte cap. Truncated is true when the body is longer than the cap.</summary>
-src/SamoBot.Api/Contracts/PagesContracts.cs,10,1,Decision Record,ADR 0012,"/// <summary>The size of the whole stored body in bytes, so that a reader can check that it has all of it.</summary>"
-src/SamoBot.Api/Contracts/SearchContracts.cs,5,1,Decision Record,ADR 0007,/// <summary>The JSON of GET /api/v1/search. Snippet holds encoded text and mark tags only.</summary>
-src/SamoBot.Api/Contracts/SitemapContracts.cs,11,1,Decision Record,ADR 0012,/// <summary>The shape of SitemapDto in src/frontend/src/types/api.ts.</summary>
-src/SamoBot.Api/Contracts/SitesContracts.cs,5,1,Decision Record,ADR 0012,"/// <summary>Caps on the list endpoints, so a request cannot make the database scan far past the useful range.</summary>"
-src/SamoBot.Api/Contracts/SitesContracts.cs,12,1,Tautology,,/// <summary>A parsed query or the text of the 400 response.</summary>
-src/SamoBot.Api/Contracts/SitesContracts.cs,16,1,Tautology,,/// <summary>Turns the query string of the sites and host pages endpoints into read-model queries.</summary>
-src/SamoBot.Api/Controllers/CrawlJobLinksController.cs,10,1,Tautology,,"/// <summary>The links of a job: where each one stands (fetch, store, parse, index) and why.</summary>"
-src/SamoBot.Api/Controllers/CrawlJobProgressController.cs,8,1,Tautology,,"/// <summary>The progress snapshot of a job. SignalR events update it, and this endpoint gives the start values.</summary>"
-src/SamoBot.Api/Controllers/CrawlJobTelemetryController.cs,9,1,Decision Record,ADR 0012,"/// <summary>The live view of a job: frontier pages and the event log. Events without <c>after</c> are the newest ones, oldest first.</summary>"
-src/SamoBot.Api/Controllers/CrawlJobsController.cs,72,1,Decision Record,ADR 0011,/// <summary>Queues one link again. A finished job runs again until the link is done.</summary>
-src/SamoBot.Api/Controllers/CrawlJobsController.cs,83,4,Decision Record,ADR 0011,/// <summary> /// recrawl fetches every link of the job again; retry-failed only the links that failed. reprocess parses the stored /// pages of a completed job
-src/SamoBot.Api/Controllers/HostSitemapsController.cs,15,1,Decision Record,ADR 0012,"/// <summary>A host that has no stored sitemap gives an empty result, not 404.</summary>"
-src/SamoBot.Api/Controllers/PagesController.cs,28,1,Tautology,,"/// <summary>The links on a page (direction=out, the default) or the pages that link to it (direction=in).</summary>"
-src/SamoBot.Api/Controllers/PagesController.cs,50,1,Decision Record,ADR 0012,/// <summary>The stored body of a page as text. 403 when the site asked for no stored copy to be shown (noarchive).</summary>
-src/SamoBot.Api/Controllers/PagesController.cs,67,2,Decision Record,ADR 0006,"/// <summary>The stored body of a page as clean Markdown, made on demand. 403 when the site asked for no stored copy to be shown (noarchive). /// X-Content-Trun"
-src/SamoBot.Api/Controllers/PagesController.cs,87,4,Decision Record,ADR 0006,"/// <summary> /// A Markdown or plain-text body is already readable as Markdown, so the endpoint returns it unchanged. The HTML converter would escape /// its l"
-src/SamoBot.Api/Controllers/PagesController.cs,102,1,Tautology,,"/// <summary>Finds the stored copy and loads its capped body. Gives an error result (404, or 403 for noarchive) instead when there is nothing to show.</summary>"
-src/SamoBot.Api/Controllers/PagesController.cs,120,1,Decision Record,ADR 0009,/// <summary>The body is untrusted page content: forbid sniffing and any active use if a browser opens it directly.</summary>
-src/SamoBot.Api/Hosting/CrawlEventListener.cs,10,4,Decision Record,ADR 0013,/// <summary> /// Listens to the PostgreSQL channel of crawl events on one connection and sends each event /// to the SignalR group of its job. A lost connectio
-src/SamoBot.Api/Hosting/CrawlEventListener.cs,60,1,Decision Record,ADR 0013,// The host is stopping.
-src/SamoBot.Api/Hosting/CrawlEventListener.cs,72,1,Decision Record,ADR 0013,// The host is stopping.
-src/SamoBot.Api/Hosting/CrawlEventListener.cs,101,1,Decision Record,ADR 0013,// The host is stopping.
-src/SamoBot.Api/Hosting/DashboardCorsOptions.cs,3,5,Decision Record,ADR 0009,/// <summary> /// Browser origins that may call the API with credentials. Empty means no cross-origin caller. /// The development list lives in appsettings.Deve
-src/SamoBot.Api/Hosting/ForwardedHeadersExtensions.cs,6,7,Decision Record,ADR 0009,"/// <summary> /// Behind a reverse proxy the peer address is the proxy's, so every client would share one rate-limit /// bucket, and <c>Request.Scheme</c> is ht"
-src/SamoBot.Api/Hosting/ForwardedHeadersExtensions.cs,17,1,Tautology,,"/// <summary>Single proxy addresses, e.g. <c>10.0.0.5</c>.</summary>"
-src/SamoBot.Api/Hosting/ForwardedHeadersExtensions.cs,20,1,Tautology,,"/// <summary>Proxy networks in CIDR notation, e.g. <c>172.16.0.0/12</c>.</summary>"
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,11,8,Decision Record,ADR 0009,"/// <summary> /// The API's rate limiter, and the only one: the dashboard's nginx does not limit. It keys on the signed-in /// user, otherwise on the client add"
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,55,1,Decision Record,ADR 0009,// An X-Api-Key that did not authenticate is a wrong guess: give those far fewer attempts.
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,73,1,Decision Record,ADR 0009,"/// <summary>The client address; an IPv6 client is limited as a whole /64, since one host owns that many.</summary>"
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,117,4,Excuse,#45,/// <summary> /// Requests per minute for each kind of caller. Section <c>RateLimiting</c>; the per-user key /// <c>PermitsPerMinute</c> keeps its old name. ///
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,125,1,Tautology,,/// <summary>A signed-in user (cookie session or API key).</summary>
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,128,1,Tautology,,/// <summary>One client address without credentials.</summary>
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,131,1,Tautology,,"/// <summary>One client address on <c>POST /api/v1/auth/google</c>, on top of the anonymous limit.</summary>"
-src/SamoBot.Api/Hosting/RateLimitingExtensions.cs,134,1,Tautology,,/// <summary>One client address sending an <c>X-Api-Key</c> that does not match.</summary>
+src/SamoBot.Core.Adapters/AdaptersServiceCollectionExtensions.cs,20,1,Tautology,,"/// <summary>Registers every adapter. The configuration needs the sections Database, MinIO, Meilisearch and ChromeRendering.</summary>"
+src/SamoBot.Core.Adapters/AdaptersServiceCollectionExtensions.cs,48,2,Decision Record,ADR 0002,"// The fetcher does not follow redirects, because the frontier handles them. The robots source follows a few. // Both connect through SafeConnect, so every hop "
+src/SamoBot.Core.Adapters/AdaptersServiceCollectionExtensions.cs,57,1,Decision Record,ADR 0008,"// The sitemap source gets the raw bytes: no redirects and no decompression, so that the parser caps the decompressed size."
+src/SamoBot.Core.Adapters/AdaptersServiceCollectionExtensions.cs,85,1,Tautology,,/// <summary>Registers only the search index. The MCP server needs nothing else.</summary>
+src/SamoBot.Core.Adapters/Browser/BrowserFetcher.cs,12,1,Decision Record,ADR 0003,"/// <summary>Renders a page in a Chrome browser that Playwright reaches over CDP. A render error or a timeout (navigation, or the total cap) gives status code 0"
+src/SamoBot.Core.Adapters/Browser/BrowserFetcher.cs,89,1,Decision Record,ADR 0002,"/// <summary>Service workers would answer requests the guard never sees, and a crawler has no use for downloads.</summary>"
+src/SamoBot.Core.Adapters/Browser/BrowserRequestGuard.cs,7,6,Decision Record,ADR 0002,"/// <summary> /// Validates the host of every request that a browser context makes (navigation, redirect hops, sub-requests, popups) /// with the address policy"
+src/SamoBot.Core.Adapters/Browser/BrowserRequestGuard.cs,15,1,Tautology,,/// <summary>True when the page itself (not only a sub-resource) was refused.</summary>
+src/SamoBot.Core.Adapters/Browser/BrowserRequestGuard.cs,51,1,Decision Record,ADR 0002,"// data: and blob: need no network. Every other scheme (file:, ftp:, ws: ...) is refused."
+src/SamoBot.Core.Adapters/Browser/BrowserRequestGuard.cs,63,1,Decision Record,ADR 0002,"// Our resolver cannot resolve it. Refuse the request, but do not call the page blocked."
+src/SamoBot.Core.Adapters/Browser/ChromeRenderingOptions.cs,7,1,Tautology,,"/// <summary>When set, Playwright connects over CDP (for example http://chrome:9222).</summary>"
+src/SamoBot.Core.Adapters/Browser/ChromeRenderingOptions.cs,10,1,Decision Record,ADR 0003,"/// <summary>The navigation timeout of a page, and the default of every other browser call. Default 30000.</summary>"
+src/SamoBot.Core.Adapters/Browser/ChromeRenderingOptions.cs,13,1,Decision Record,ADR 0003,"/// <summary>One cap around the whole render (connect, navigation, reading the page). Default 45000.</summary>"
+src/SamoBot.Core.Adapters/Browser/ChromeRenderingOptions.cs,18,1,Decision Record,ADR 0006,/// <summary>The one rule that decides if the browser fetcher is in use. The HTTP fetcher is the fallback.</summary>
+src/SamoBot.Core.Adapters/Html/HtmlAgilityPackParser.cs,9,5,Decision Record,ADR 0006,/// <summary> /// Parses HTML with HtmlAgilityPack. The work of each part of the page is in its own extractor. /// A Markdown body is first rendered to HTML (<s
+src/SamoBot.Core.Adapters/Html/HtmlDocumentExtensions.cs,7,1,Tautology,,/// <summary>Selects nodes by XPath. HtmlAgilityPack returns null for no match. This returns an empty sequence.</summary>
+src/SamoBot.Core.Adapters/Html/MarkdownPage.cs,10,5,Decision Record,ADR 0006,"/// <summary> /// Renders a Markdown body as an HTML page for <see cref=""HtmlAgilityPackParser""/>. The title comes from the front matter /// (<c>title</c>) or e"
+src/SamoBot.Core.Adapters/Html/PageMetadata.cs,7,1,Tautology,,/// <summary>The single-value metadata of a page.</summary>
+src/SamoBot.Core.Adapters/Html/PageMetadata.cs,19,1,Tautology,,"/// <summary>The href of the first link whose rel contains ""canonical"", in any case and next to other values.</summary>"
+src/SamoBot.Core.Adapters/Html/PageMetadata.cs,25,1,Decision Record,ADR 0006,/// <summary>The href of the first &lt;base&gt; with one; browsers ignore the others.</summary>
+src/SamoBot.Core.Adapters/Html/PageMetadata.cs,28,1,Decision Record,ADR 0005,"/// <summary>Every meta tag with a name or http-equiv, as written. Interpreting them is the job of the crawl directives.</summary>"
+src/SamoBot.Core.Adapters/Html/PageReferences.cs,6,1,Tautology,,/// <summary>The links and images of a page.</summary>
+src/SamoBot.Core.Adapters/Html/PageText.cs,8,1,Tautology,,/// <summary>The readable text of a page: headings and body text.</summary>
+src/SamoBot.Core.Adapters/Html/StructuredData.cs,6,1,Tautology,,"/// <summary>Machine-readable data of a page: Open Graph, Twitter cards and JSON-LD.</summary>"
+src/SamoBot.Core.Adapters/Http/BodyReader.cs,5,1,Tautology,,"/// <summary>Reads at most <paramref name=""limit""/> bytes. It stops reading after the limit.</summary>"
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,3,1,Tautology,,/// <summary>Network safety settings of the crawler (configuration section <c>Crawler</c>).</summary>
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,8,4,Decision Record,ADR 0002,"/// <summary> /// Development and tests only. When true, the address policy allows every address (loopback, private, metadata). /// The worker and the API log a"
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,14,4,Decision Record,ADR 0002,/// <summary> /// Use the system or environment HTTP proxy for fetching. Default false. A proxy would make the connect check /// see the proxy address instead o
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,20,4,Decision Record,ADR 0002,/// <summary> /// How long resolved addresses of a host are reused before DNS is asked again. Default 60. 0 turns the cache off. /// Cached addresses are checke
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,26,4,Decision Record,ADR 0004,"/// <summary> /// The cap of the adaptive part of the delay between requests to a host (slow host, failures). Default 60. /// The delay of robots.txt is always "
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,32,4,Decision Record,ADR 0004,/// <summary> /// Added to the longest possible fetch (the larger of the request deadline and the browser total deadline) to get the /// in-flight hold of a hos
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,38,1,Decision Record,ADR 0003,/// <summary>DNS resolution and connect together. Default 5. 0 turns it off.</summary>
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,41,1,Decision Record,ADR 0003,/// <summary>From sending the request until the response headers arrive. Default 10. 0 turns it off.</summary>
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,44,1,Decision Record,ADR 0003,"/// <summary>One deadline for a whole page request, the body read included. Default 20. 0 turns it off.</summary>"
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,47,1,Decision Record,ADR 0003,"/// <summary>One deadline for a robots.txt request (each of the https and http attempts), body included. Default 10.</summary>"
+src/SamoBot.Core.Adapters/Http/CrawlerNetworkOptions.cs,50,1,Decision Record,ADR 0003,"/// <summary>One deadline for each sitemap file, body included. Default 30.</summary>"
+src/SamoBot.Core.Adapters/Http/HttpFetcher.cs,10,7,Decision Record,ADR 0003,/// <summary> /// Downloads a URL with a plain HTTP request. It does not follow redirects. The frontier decides what to do with them. /// A network error or a t
+src/SamoBot.Core.Adapters/Http/HttpFetcher.cs,27,4,Decision Record,ADR 0006,"/// <summary> /// Asks for the media types that <see cref=""StoredMediaTypes""/> keeps: HTML first, then Markdown, then plain text. A server /// that negotiates o"
+src/SamoBot.Core.Adapters/Http/HttpFetcher.cs,94,1,Tautology,,/// <summary>Retry-After is delta seconds or an HTTP date. A date in the past gives zero.</summary>
+src/SamoBot.Core.Adapters/Http/HttpRobotsSource.cs,9,7,Decision Record,ADR 0003,"/// <summary> /// Downloads robots.txt. The host key can include a non-default port, so the source tries https first and then http. /// A found file gives its r"
+src/SamoBot.Core.Adapters/Http/HttpSitemapSource.cs,8,5,Decision Record,ADR 0008,"/// <summary> /// Downloads one sitemap. It does not follow redirects and does not decompress, so the parser sees the raw bytes and caps /// the decompressed si"
+src/SamoBot.Core.Adapters/Http/IDnsResolver.cs,5,1,Tautology,,/// <summary>Resolves a host name to all of its addresses. A small seam so that tests can fake DNS.</summary>
+src/SamoBot.Core.Adapters/Http/ISocketConnector.cs,6,1,Tautology,,/// <summary>Opens a TCP connection to one address. A small seam so that tests need no network.</summary>
+src/SamoBot.Core.Adapters/Http/MemoryHostAddressCache.cs,6,5,Decision Record,ADR 0002,"/// <summary> /// A small in-memory layer in front of another cache, so that a connect does not query PostgreSQL each time. /// It keeps what it saw or saved an"
+src/SamoBot.Core.Adapters/Http/NetworkSafetyWarning.cs,9,1,Tautology,,/// <summary>Call once after the host is built. It logs a warning when the address policy is switched off.</summary>
+src/SamoBot.Core.Adapters/Http/RequestDeadline.cs,3,7,Decision Record,ADR 0003,"/// <summary> /// The time limits of one HTTP request. One total deadline covers everything, the body read included, and a shorter /// first-byte deadline cover"
+src/SamoBot.Core.Adapters/Http/RequestDeadline.cs,25,1,Tautology,,/// <summary>Switches the first-byte deadline off. The total deadline keeps running.</summary>
+src/SamoBot.Core.Adapters/Http/RequestDeadline.cs,30,1,Tautology,,"/// <summary>True when the exception, or one of its inner exceptions, is the timeout of <see cref=""SafeConnect""/>.</summary>"
+src/SamoBot.Core.Adapters/Http/RequestDeadline.cs,61,1,Decision Record,ADR 0003,// The request finished while the timer fired.
+src/SamoBot.Core.Adapters/Http/SafeConnect.cs,7,9,Decision Record,ADR 0002,"/// <summary> /// The <see cref=""SocketsHttpHandler.ConnectCallback""/> of the crawler. It takes the allowed addresses of the host /// (cached or from DNS), and "
+src/SamoBot.Core.Adapters/Http/SafeHttpClientExtensions.cs,10,1,Tautology,,"/// <summary>Registers the pieces of the connect-time address check (options, DNS, <see cref=""SafeConnect""/>).</summary>"
+src/SamoBot.Core.Adapters/Http/SafeHttpClientExtensions.cs,20,6,Decision Record,ADR 0002,"/// <summary> /// The one way to add an HTTP client that fetches from the open web (fetcher, robots, sitemaps). /// Every connection of the client, redirect hop"
+src/SamoBot.Core.Adapters/Http/SafeHttpClientExtensions.cs,32,1,Decision Record,ADR 0003,"// a RequestDeadline enforces the deadlines, the body read included"
+src/SamoBot.Core.Adapters/Http/SafeResolver.cs,9,1,Decision Record,ADR 0002,"/// <summary>The allowed addresses of a host, and whether they came from the cache (a failed connect may then retry with fresh DNS).</summary>"
+src/SamoBot.Core.Adapters/Http/SafeResolver.cs,12,5,Decision Record,ADR 0002,"/// <summary> /// Gives the addresses that the crawler may connect to. Cached addresses (younger than <c>Crawler:DnsCacheMinutes</c>) /// are used before DNS, a"
+src/SamoBot.Core.Adapters/Http/SafeResolver.cs,23,1,Tautology,,"/// <summary>Throws <see cref=""BlockedAddressException""/> when the host has no allowed address.</summary>"
+src/SamoBot.Core.Adapters/Http/SafeResolver.cs,35,1,Decision Record,ADR 0002,"/// <summary>Resolves with DNS, ignores the cache, stores the allowed addresses. When none is allowed it clears the cache and throws.</summary>"
+src/SamoBot.Core.Adapters/Http/SafeResolver.cs,55,1,Decision Record,ADR 0002,"/// <summary>True when every address of the host is allowed. The browser needs this, because it picks the address itself. DNS only, no cache.</summary>"
+src/SamoBot.Core.Adapters/Http/SafeResolver.cs,76,1,Tautology,,/// <summary>The cached addresses that are still fresh and still allowed. Empty means: resolve again.</summary>
+src/SamoBot.Core.Adapters/Markdown/HtmlCleaner.cs,6,1,Tautology,,"/// <summary>Prepares page HTML for the Markdown converter: picks the main content, removes noise and makes URLs absolute.</summary>"
+src/SamoBot.Core.Adapters/Markdown/HtmlCleaner.cs,53,1,Decision Record,ADR 0006,"/// <summary>One walk over the tree: removes noise and cleans images. The anchors are cleaned after it, because an anchor is empty only once its images are know"
+src/SamoBot.Core.Adapters/Markdown/MarkdownTidy.cs,5,1,Tautology,,"/// <summary>Normalises Markdown text: line endings, trailing spaces, blank lines and empty links and bullets.</summary>"
+src/SamoBot.Core.Adapters/Markdown/ReverseMarkdownConverter.cs,6,1,Decision Record,ADR 0006,"/// <summary>HTML to Markdown in three steps: <see cref=""HtmlCleaner""/> removes the noise and makes URLs absolute, ReverseMarkdown converts, <see cref=""Markdown"
+src/SamoBot.Core.Adapters/Markdown/ReverseMarkdownConverter.cs,11,1,Decision Record,ADR 0006,// Flavor = MarkdownFlavor.GitHub makes 6.3.0 return the HTML unconverted. GithubFlavored gives the same pipe tables and fenced code.
+src/SamoBot.Core.Adapters/Markdown/ReverseMarkdownConverter.cs,26,1,Decision Record,ADR 0006,"// A new converter for each call: the library does not document its thread safety, and this class is a singleton."
+src/SamoBot.Core.Adapters/Postgres/AnalyticsSql.cs,3,4,Decision Record,ADR 0010,/// <summary> /// The SQL of the analytics read model. Every query reads UrlFetches in a FetchedAt window (IX_UrlFetches_FetchedAt) /// and joins DiscoveredUrls
+src/SamoBot.Core.Adapters/Postgres/AnalyticsSql.cs,65,1,Tautology,,"/// <summary>The media type without parameters, lower case. Missing types group as unknown.</summary>"
+src/SamoBot.Core.Adapters/Postgres/AnalyticsSql.cs,77,4,Decision Record,ADR 0010,"/// <summary> /// Buckets are UTC. The series runs from the first bucket of the window to the bucket of @To, one row per bucket, /// with zero where nothing was"
+src/SamoBot.Core.Adapters/Postgres/DapperTypeHandlers.cs,10,1,Decision Record,ADR 0010,"/// <summary>Maps JSON text columns to their types: string lists, kept response headers and page policies. Dapper keeps the handlers in global state.</summary>"
+src/SamoBot.Core.Adapters/Postgres/DapperTypeHandlers.cs,49,1,Excuse,#41,/// <summary>A missing or unreadable policy (a page parsed before policies were stored) is the default policy.</summary>
+src/SamoBot.Core.Adapters/Postgres/LikePattern.cs,3,1,Decision Record,ADR 0010,/// <summary>Builds a LIKE pattern from user text. The text matches literally; only the outer wildcards remain.</summary>
+src/SamoBot.Core.Adapters/Postgres/NewUrlInserter.cs,9,4,Decision Record,ADR 0010,/// <summary> /// The one place that adds URLs to the frontier. It applies the scope of the job: /// the allowed hosts and the maximum number of URLs. It also a
+src/SamoBot.Core.Adapters/Postgres/PageLinkWriter.cs,7,4,Decision Record,ADR 0010,/// <summary> /// Replaces the stored links of one page inside the caller's transaction. The new links are upserted in one statement /// (a link that was alread
+src/SamoBot.Core.Adapters/Postgres/PageRow.cs,5,1,Tautology,,/// <summary>The stored link counts of a page.</summary>
+src/SamoBot.Core.Adapters/Postgres/PageRow.cs,8,1,Tautology,,/// <summary>One page query row. The parsed columns are only set by the detail query.</summary>
+src/SamoBot.Core.Adapters/Postgres/PageSql.cs,3,1,Decision Record,ADR 0010,/// <summary>The SQL of the page read model. A page is a DiscoveredUrls row; its latest fetch is the row at LastFetchId.</summary>
+src/SamoBot.Core.Adapters/Postgres/PageSql.cs,62,2,Decision Record,ADR 0010,"// Incoming links of a page: the md5 equality uses the index, the text equality rules out a collision. // Only pages of the same job count: the same normalized "
+src/SamoBot.Core.Adapters/Postgres/ParsedPageMapper.cs,7,4,Excuse,#41,/// <summary> /// Maps the JSON text columns of a parsed document. The link counts come from the Links table (0 for pages parsed before it existed). /// A colum
+src/SamoBot.Core.Adapters/Postgres/ParsedPageMapper.cs,36,4,Excuse,#41,"/// <summary> /// The directives that applied, with their source. Pages parsed before policies were stored show the robots meta /// content that was stored then"
+src/SamoBot.Core.Adapters/Postgres/PostgresAnalyticsReader.cs,8,1,Tautology,,/// <summary>Read-only crawl analytics over UrlFetches.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresCrawlEventPublisher.cs,11,4,Decision Record,ADR 0010,"/// <summary> /// Stores a job event and tells the listeners with <c>pg_notify</c>. /// The notification is the flat event JSON of <see cref=""CrawlEventEnvelope"
+src/SamoBot.Core.Adapters/Postgres/PostgresCrawlEventPublisher.cs,19,1,Decision Record,ADR 0010,"// PostgreSQL rejects a notification of 8000 bytes or more. The event is stored anyway, and the poll endpoint returns it."
+src/SamoBot.Core.Adapters/Postgres/PostgresCrawlJobRepository.cs,37,2,Decision Record,ADR 0011,"// A job is finished when no URL is in flight, no URL waits for its first fetch or for a retry, // and no fetched page waits for the parser. The parser can stil"
+src/SamoBot.Core.Adapters/Postgres/PostgresHostAddressCache.cs,8,5,Decision Record,ADR 0002,"/// <summary> /// Stores the resolved addresses in the Hosts table. The cache key is the DNS name. A row of the host key /// (the authority, with or without a p"
+src/SamoBot.Core.Adapters/Postgres/PostgresHostAddressCache.cs,55,1,Tautology,,/// <summary>An address that does not parse is dropped. The caller then resolves again.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresHostAddressCache.cs,64,1,Tautology,,/// <summary>The cached columns of a Hosts row. Dapper fills the properties.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresIndexBacklog.cs,8,1,Decision Record,ADR 0010,"/// <summary>The pages that wait for the search index. Indexing is idempotent, so a claim needs no lease.</summary>"
+src/SamoBot.Core.Adapters/Postgres/PostgresJobLinkReader.cs,9,4,Decision Record,ADR 0011,"/// <summary> /// Reads the links of crawl jobs with their state. The state is one SQL expression (<see cref=""StateExpression""/>), used by the /// list, its fil"
+src/SamoBot.Core.Adapters/Postgres/PostgresJobLinkReader.cs,15,2,Decision Record,ADR 0011,"// The order matters: the frontier state comes first (in flight, waiting for a retry, queued, stopped for good), // then the last fetch, then the parsed documen"
+src/SamoBot.Core.Adapters/Postgres/PostgresJobPageReader.cs,8,1,Tautology,,/// <summary>Read-only queries for the dashboard.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresJobProgressReader.cs,8,6,Decision Record,ADR 0011,/// <summary> /// Reads the live counters of one job with one query. The counts come from the frontier and from the fetches of the job. /// A URL counts by its 
+src/SamoBot.Core.Adapters/Postgres/PostgresPageReader.cs,8,1,Tautology,,/// <summary>Read-only queries about crawled pages.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresParseBacklog.cs,10,1,Decision Record,ADR 0010,"/// <summary>The parse work queue. A fetch is claimed with a lease. One transaction stores the page with its policy, its links and the parsed mark.</summary>"
+src/SamoBot.Core.Adapters/Postgres/PostgresParseBacklog.cs,58,1,Decision Record,ADR 0010,"/// <summary>A canonical URL longer than the column is dropped, not cut: a cut URL would point somewhere else.</summary>"
+src/SamoBot.Core.Adapters/Postgres/PostgresRobotsStore.cs,8,1,Decision Record,ADR 0004,/// <summary>Stores the robots.txt rules of each host. A crawl delay in the rules also sets the delay of the host.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresRobotsStore.cs,59,1,Tautology,,/// <summary>The row of a stored robots.txt. Dapper fills the properties.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresServiceCollectionExtensions.cs,11,1,Tautology,,/// <summary>Registers the shared data source. Each repository opens its own connection from it.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresSiteReader.cs,8,1,Tautology,,/// <summary>Read-only queries about sites. A site is a host.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresSitemapReader.cs,8,4,Decision Record,ADR 0008,/// <summary> /// Read-only queries about the stored sitemaps of a host. A sitemap URL counts as crawled when a page of the host /// with the same normalized UR
+src/SamoBot.Core.Adapters/Postgres/PostgresSitemapReader.cs,66,1,Tautology,,/// <summary>The row of a stored sitemap file. Dapper fills the properties.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresSitemapReader.cs,79,1,Tautology,,/// <summary>The counts row of a host. Dapper fills the properties.</summary>
+src/SamoBot.Core.Adapters/Postgres/PostgresSitemapStore.cs,10,4,Decision Record,ADR 0008,"/// <summary> /// The sitemap queue and storage. One row in SitemapRequests per host is the queue. A claim sets a lease with /// FOR UPDATE SKIP LOCKED, like th"
+src/SamoBot.Core.Adapters/Postgres/PostgresSitemapStore.cs,47,2,Decision Record,ADR 0008,"// One statement. The row lock of the UPDATE serializes callers, and RETURNING sees the new value, so the booked slot is the new // NextAllowedAt minus the dela"
+src/SamoBot.Core.Adapters/Postgres/PostgresSitemapStore.cs,70,1,Decision Record,ADR 0008,"// A request made after the claim stays queued (CompletedAt NULL), so the refresh it asked for is not lost."
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,8,4,Decision Record,ADR 0004,"/// <summary> /// The URL frontier in PostgreSQL. A claim takes at most one due URL for each host and locks the host row, /// so that two workers never claim th"
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,56,7,Decision Record,ADR 0004,"// Releasing the in-flight hold: the wait after a request is booked from the time of the completion, and it REPLACES the // hold that the claim booked (GREATEST"
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,69,1,Decision Record,ADR 0004,"// The host row is updated first, like the claim locks the host before its URLs, so that the two never wait for each other."
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,77,1,Decision Record,ADR 0004,"// An outcome with no pacing change (blocked address, robots disallow) still releases the hold, with the base delay."
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,91,2,Decision Record,ADR 0011,"// A requeued link looks like a link that was never fetched (no last fetch), so the queue counters, the completion // check and the dashboard all see it as wait"
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,138,1,Decision Record,ADR 0011,"// LastCrawlAt goes back to null: the URL waits for its first fetch again, so the job does not complete before the fetch."
+src/SamoBot.Core.Adapters/Postgres/PostgresUrlFrontier.cs,175,5,Decision Record,ADR 0004,"/// <summary> /// Every outcome releases the in-flight hold of the host, in the same transaction as the result. The new wait is /// completion time + the delay "
+src/SamoBot.Core.Adapters/Postgres/ResponseHeadersJson.cs,8,1,Tautology,,/// <summary>The kept response headers as a JSON object of name to values. No headers is NULL; unreadable JSON is no headers.</summary>
+src/SamoBot.Core.Adapters/Postgres/ResponseHeadersJson.cs,33,1,Excuse,#41,"/// <summary>The stored page policy. A page parsed before policies were stored, or an unreadable value, has the default policy.</summary>"
+src/SamoBot.Core.Adapters/Postgres/SiteOverviewCache.cs,5,1,Decision Record,ADR 0010,"/// <summary>Keeps the sites overview for a short time. It scans every URL, so one load at a time serves all callers.</summary>"
+src/SamoBot.Core.Adapters/Postgres/SiteSql.cs,5,1,Decision Record,ADR 0010,"/// <summary>The SQL of the site read model. The ORDER BY clauses are fixed text chosen from the enum, never from input.</summary>"
+src/SamoBot.Core.Adapters/Postgres/TableNames.cs,3,1,Decision Record,ADR 0010,/// <summary>The table names for SQL strings. SQL in this project never hard-codes a table name.</summary>
+src/SamoBot.Core.Adapters/Search/IndexedHit.cs,5,1,Tautology,,"/// <summary>A search result as Meilisearch returns it: the stored fields and the highlighted, cropped copy.</summary>"
+src/SamoBot.Core.Adapters/Search/IndexedHit.cs,14,1,Excuse,#41,/// <summary>The snippet limit of the page; -1 (also for documents indexed before the limit existed) means none.</summary>
+src/SamoBot.Core.Adapters/Search/MeilisearchIndex.cs,9,1,Tautology,,"/// <summary>The Meilisearch index of parsed pages. It writes with <see cref=""ISearchIndex""/> and reads with <see cref=""ISearchQuery""/>.</summary>"
+src/SamoBot.Core.Adapters/Search/MeilisearchIndex.cs,62,1,Decision Record,ADR 0007,"/// <summary>A recrawl parses the same URL again. Only the newest parsed document of each URL is sent, because the document id is the URL id.</summary>"
+src/SamoBot.Core.Adapters/Search/MeilisearchPageSearch.cs,9,1,Tautology,,"/// <summary>The dashboard search over the Meilisearch index: highlighted snippets, a host filter and the match count per host.</summary>"
+src/SamoBot.Core.Adapters/Search/MeilisearchPageSearch.cs,28,1,Decision Record,ADR 0007,"/// <summary>The host list ignores the host filter, so the dashboard can still offer the other hosts.</summary>"
+src/SamoBot.Core.Adapters/Search/MeilisearchPageSearch.cs,53,1,Decision Record,ADR 0007,/// <summary>Pages past their unavailable_after date never match; the host filter is added when one is asked for.</summary>
+src/SamoBot.Core.Adapters/Search/MeilisearchPageSearch.cs,57,1,Decision Record,ADR 0007,"/// <summary>The filter value is a quoted string, so a backslash or a quote in a host cannot end it early.</summary>"
+src/SamoBot.Core.Adapters/Search/MeilisearchSettings.cs,6,4,Decision Record,ADR 0007,"/// <summary> /// Applies the index settings once per process, before the first read or write. Applying the same settings again is a no-op /// for Meilisearch, "
+src/SamoBot.Core.Adapters/Search/MeilisearchSettings.cs,15,1,Decision Record,ADR 0007,/// <summary>Hides pages past their unavailable_after date: they stay in the index until the next crawl removes them.</summary>
+src/SamoBot.Core.Adapters/Storage/MinioContentStore.cs,9,1,Tautology,,/// <summary>Stores page content in MinIO. The first save creates the bucket when it does not exist.</summary>
+src/SamoBot.Core.Adapters/Storage/MinioContentStore.cs,72,1,Excuse,#43,// Only HTML pages reach the store. The object name always ends with .html.
+src/SamoBot.Core.Adapters/Storage/ObjectNameGenerator.cs,7,1,Tautology,,"/// <summary>Builds the object name of a stored page: domain, path and a hash of the URL.</summary>"
+src/SamoBot.Core.Api/Authentication/AllowlistStartupCheck.cs,5,1,Tautology,,/// <summary>Warns once at startup when nobody can sign in.</summary>
+src/SamoBot.Core.Api/Authentication/ApiKeyAuthenticationHandler.cs,56,1,Decision Record,ADR 0009,"/// <summary>Compares SHA-256 digests in fixed time, so neither content nor length leaks through timing.</summary>"
+src/SamoBot.Core.Api/Authentication/ApiKeyOptionsValidator.cs,5,4,Decision Record,ADR 0009,/// <summary> /// In Production a configured API key must be long and not a well-known placeholder. An empty key is /// valid: it disables the API key. /// </su
+src/SamoBot.Core.Api/Authentication/AuthOptions.cs,3,1,Decision Record,ADR 0009,/// <summary>Who may sign in. Both lists empty means nobody may (fail closed).</summary>
+src/SamoBot.Core.Api/Authentication/AuthOptions.cs,12,1,Tautology,,"/// <summary>Comma-separated alternative to <see cref=""AllowedEmails""/>, for a single environment variable.</summary>"
+src/SamoBot.Core.Api/Authentication/AuthOptions.cs,15,1,Tautology,,"/// <summary>Comma-separated alternative to <see cref=""AllowedDomains""/>.</summary>"
+src/SamoBot.Core.Api/Authentication/AuthOptions.cs,18,4,Decision Record,ADR 0009,/// <summary> /// Allows the session cookie over plain http outside Development (compose on localhost). /// Leave false behind HTTPS: the cookie is then <c>Secu
+src/SamoBot.Core.Api/Authentication/AuthSchemes.cs,5,1,Decision Record,ADR 0009,"/// <summary>Policy scheme: the API key when <c>X-Api-Key</c> is present, otherwise the cookie.</summary>"
+src/SamoBot.Core.Api/Authentication/AuthServiceCollectionExtensions.cs,36,1,Decision Record,ADR 0009,"/// <summary>Who is calling. Rate limiting goes right after this, so it knows the caller but still sees 401s.</summary>"
+src/SamoBot.Core.Api/Authentication/AuthServiceCollectionExtensions.cs,40,1,Tautology,,"/// <summary>The origin and CSRF checks, then the <c>[Authorize]</c> decision.</summary>"
+src/SamoBot.Core.Api/Authentication/AuthServiceCollectionExtensions.cs,54,1,Tautology,,"/// <summary>Development, or an explicit <c>Auth:AllowInsecureCookie</c>, allows the cookie over plain http.</summary>"
+src/SamoBot.Core.Api/Authentication/CsrfHeaderMiddleware.cs,3,5,Decision Record,ADR 0009,"/// <summary> /// Cookie sessions need CSRF protection on state-changing calls. A cross-site form cannot set a custom /// header, and a cross-site fetch with on"
+src/SamoBot.Core.Api/Authentication/EmailAllowlist.cs,5,4,Decision Record,ADR 0009,"/// <summary> /// Decides whether a Google account may use the dashboard. Empty lists deny everybody. The lists follow /// configuration reloads, so removing an"
+src/SamoBot.Core.Api/Authentication/GoogleIdentity.cs,3,1,Tautology,,/// <summary>The verified facts we keep from a Google ID token.</summary>
+src/SamoBot.Core.Api/Authentication/IGoogleTokenValidator.cs,8,1,Tautology,,"/// <summary>Returns the identity when the token is valid for our client id, otherwise null.</summary>"
+src/SamoBot.Core.Api/Authentication/OriginCheckMiddleware.cs,6,6,Decision Record,ADR 0009,"/// <summary> /// WebSockets are not subject to CORS, and a page on a sibling subdomain sends the session cookie /// (SameSite=Lax is per site, not per origin)."
+src/SamoBot.Core.Api/Authentication/SessionPrincipal.cs,7,1,Tautology,,"/// <summary>Maps between a Google identity, the cookie session claims and the <c>Me</c> response.</summary>"
+src/SamoBot.Core.Api/Authentication/SessionPrincipal.cs,12,1,Decision Record,ADR 0009,"/// <summary>The Google hosted domain, kept so the allowlist can be checked again on every request.</summary>"
+src/SamoBot.Core.Api/Authentication/SessionPrincipal.cs,15,1,Decision Record,ADR 0009,"/// <summary>Unix seconds of the sign-in. Sliding renewal keeps it, so it marks the absolute start.</summary>"
+src/SamoBot.Core.Api/Authentication/SessionPrincipal.cs,18,1,Decision Record,ADR 0009,"/// <summary>A session ends this long after sign-in, however often it is used.</summary>"
+src/SamoBot.Core.Api/Authentication/SessionValidation.cs,8,4,Decision Record,ADR 0009,"/// <summary> /// Runs on every cookie-authenticated request: the account must still be on the allowlist and the /// session must be younger than <see cref=""Ses"
+src/SamoBot.Core.Api/Contracts/AnalyticsContracts.cs,5,1,Tautology,,/// <summary>The parsed query of an analytics request.</summary>
+src/SamoBot.Core.Api/Contracts/AnalyticsContracts.cs,8,1,Tautology,,/// <summary>Turns the query string of the analytics endpoints into a query. A null result means 400.</summary>
+src/SamoBot.Core.Api/Contracts/CrawlJobDto.cs,6,1,Decision Record,ADR 0012,/// <summary>The JSON shape of a job. It matches the TypeScript type <c>CrawlJobDto</c>.</summary>
+src/SamoBot.Core.Api/Contracts/CrawlJobDto.cs,20,1,Tautology,,/// <summary>A job without a summary (just created) has no links yet.</summary>
+src/SamoBot.Core.Api/Contracts/CrawlJobDto.cs,34,1,Tautology,,/// <summary>The host of the first seed URL.</summary>
+src/SamoBot.Core.Api/Contracts/HostKey.cs,3,1,Decision Record,ADR 0012,"/// <summary>Validates and normalizes the {host} route value. Host keys are <see cref=""Uri.Authority""/> values, so they round-trip.</summary>"
+src/SamoBot.Core.Api/Contracts/JobActionResults.cs,7,1,Decision Record,ADR 0012,"/// <summary>The answer to a job action that was refused: 404 for an unknown job, else 409 with the reason.</summary>"
+src/SamoBot.Core.Api/Contracts/JobLinkQueries.cs,5,1,Tautology,,/// <summary>Turns the query string of the job links endpoint into a read-model query.</summary>
+src/SamoBot.Core.Api/Contracts/LinkListQueries.cs,5,1,Tautology,,/// <summary>Turns the query string of the page links endpoint into a read-model query.</summary>
+src/SamoBot.Core.Api/Contracts/PagesContracts.cs,3,1,Tautology,,/// <summary>A stored body read up to a byte cap. Truncated is true when the body is longer than the cap.</summary>
+src/SamoBot.Core.Api/Contracts/PagesContracts.cs,10,1,Decision Record,ADR 0012,"/// <summary>The size of the whole stored body in bytes, so that a reader can check that it has all of it.</summary>"
+src/SamoBot.Core.Api/Contracts/SearchContracts.cs,5,1,Decision Record,ADR 0007,/// <summary>The JSON of GET /api/v1/search. Snippet holds encoded text and mark tags only.</summary>
+src/SamoBot.Core.Api/Contracts/SitemapContracts.cs,11,1,Decision Record,ADR 0012,/// <summary>The shape of SitemapDto in src/frontend/src/types/api.ts.</summary>
+src/SamoBot.Core.Api/Contracts/SitesContracts.cs,5,1,Decision Record,ADR 0012,"/// <summary>Caps on the list endpoints, so a request cannot make the database scan far past the useful range.</summary>"
+src/SamoBot.Core.Api/Contracts/SitesContracts.cs,12,1,Tautology,,/// <summary>A parsed query or the text of the 400 response.</summary>
+src/SamoBot.Core.Api/Contracts/SitesContracts.cs,16,1,Tautology,,/// <summary>Turns the query string of the sites and host pages endpoints into read-model queries.</summary>
+src/SamoBot.Core.Api/Controllers/CrawlJobLinksController.cs,10,1,Tautology,,"/// <summary>The links of a job: where each one stands (fetch, store, parse, index) and why.</summary>"
+src/SamoBot.Core.Api/Controllers/CrawlJobProgressController.cs,8,1,Tautology,,"/// <summary>The progress snapshot of a job. SignalR events update it, and this endpoint gives the start values.</summary>"
+src/SamoBot.Core.Api/Controllers/CrawlJobTelemetryController.cs,9,1,Decision Record,ADR 0012,"/// <summary>The live view of a job: frontier pages and the event log. Events without <c>after</c> are the newest ones, oldest first.</summary>"
+src/SamoBot.Core.Api/Controllers/CrawlJobsController.cs,72,1,Decision Record,ADR 0011,/// <summary>Queues one link again. A finished job runs again until the link is done.</summary>
+src/SamoBot.Core.Api/Controllers/CrawlJobsController.cs,83,4,Decision Record,ADR 0011,/// <summary> /// recrawl fetches every link of the job again; retry-failed only the links that failed. reprocess parses the stored /// pages of a completed job
+src/SamoBot.Core.Api/Controllers/HostSitemapsController.cs,15,1,Decision Record,ADR 0012,"/// <summary>A host that has no stored sitemap gives an empty result, not 404.</summary>"
+src/SamoBot.Core.Api/Controllers/PagesController.cs,28,1,Tautology,,"/// <summary>The links on a page (direction=out, the default) or the pages that link to it (direction=in).</summary>"
+src/SamoBot.Core.Api/Controllers/PagesController.cs,50,1,Decision Record,ADR 0012,/// <summary>The stored body of a page as text. 403 when the site asked for no stored copy to be shown (noarchive).</summary>
+src/SamoBot.Core.Api/Controllers/PagesController.cs,67,2,Decision Record,ADR 0006,"/// <summary>The stored body of a page as clean Markdown, made on demand. 403 when the site asked for no stored copy to be shown (noarchive). /// X-Content-Trun"
+src/SamoBot.Core.Api/Controllers/PagesController.cs,87,4,Decision Record,ADR 0006,"/// <summary> /// A Markdown or plain-text body is already readable as Markdown, so the endpoint returns it unchanged. The HTML converter would escape /// its l"
+src/SamoBot.Core.Api/Controllers/PagesController.cs,102,1,Tautology,,"/// <summary>Finds the stored copy and loads its capped body. Gives an error result (404, or 403 for noarchive) instead when there is nothing to show.</summary>"
+src/SamoBot.Core.Api/Controllers/PagesController.cs,120,1,Decision Record,ADR 0009,/// <summary>The body is untrusted page content: forbid sniffing and any active use if a browser opens it directly.</summary>
+src/SamoBot.Core.Api/Hosting/CrawlEventListener.cs,10,4,Decision Record,ADR 0013,/// <summary> /// Listens to the PostgreSQL channel of crawl events on one connection and sends each event /// to the SignalR group of its job. A lost connectio
+src/SamoBot.Core.Api/Hosting/CrawlEventListener.cs,60,1,Decision Record,ADR 0013,// The host is stopping.
+src/SamoBot.Core.Api/Hosting/CrawlEventListener.cs,72,1,Decision Record,ADR 0013,// The host is stopping.
+src/SamoBot.Core.Api/Hosting/CrawlEventListener.cs,101,1,Decision Record,ADR 0013,// The host is stopping.
+src/SamoBot.Core.Api/Hosting/DashboardCorsOptions.cs,3,5,Decision Record,ADR 0009,/// <summary> /// Browser origins that may call the API with credentials. Empty means no cross-origin caller. /// The development list lives in appsettings.Deve
+src/SamoBot.Core.Api/Hosting/ForwardedHeadersExtensions.cs,6,7,Decision Record,ADR 0009,"/// <summary> /// Behind a reverse proxy the peer address is the proxy's, so every client would share one rate-limit /// bucket, and <c>Request.Scheme</c> is ht"
+src/SamoBot.Core.Api/Hosting/ForwardedHeadersExtensions.cs,17,1,Tautology,,"/// <summary>Single proxy addresses, e.g. <c>10.0.0.5</c>.</summary>"
+src/SamoBot.Core.Api/Hosting/ForwardedHeadersExtensions.cs,20,1,Tautology,,"/// <summary>Proxy networks in CIDR notation, e.g. <c>172.16.0.0/12</c>.</summary>"
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,11,8,Decision Record,ADR 0009,"/// <summary> /// The API's rate limiter, and the only one: the dashboard's nginx does not limit. It keys on the signed-in /// user, otherwise on the client add"
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,55,1,Decision Record,ADR 0009,// An X-Api-Key that did not authenticate is a wrong guess: give those far fewer attempts.
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,73,1,Decision Record,ADR 0009,"/// <summary>The client address; an IPv6 client is limited as a whole /64, since one host owns that many.</summary>"
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,117,4,Excuse,#45,/// <summary> /// Requests per minute for each kind of caller. Section <c>RateLimiting</c>; the per-user key /// <c>PermitsPerMinute</c> keeps its old name. ///
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,125,1,Tautology,,/// <summary>A signed-in user (cookie session or API key).</summary>
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,128,1,Tautology,,/// <summary>One client address without credentials.</summary>
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,131,1,Tautology,,"/// <summary>One client address on <c>POST /api/v1/auth/google</c>, on top of the anonymous limit.</summary>"
+src/SamoBot.Core.Api/Hosting/RateLimitingExtensions.cs,134,1,Tautology,,/// <summary>One client address sending an <c>X-Api-Key</c> that does not match.</summary>
 src/SamoBot.Core/Common/BlockedAddressException.cs,3,1,Tautology,,"/// <summary>A host resolved only to addresses that the crawler may not connect to (see <see cref=""IpAddressPolicy""/>).</summary>"
 src/SamoBot.Core/Common/BlockedAddressException.cs,8,1,Tautology,,"/// <summary>True when this exception, or one of its inner exceptions, is a <see cref=""BlockedAddressException""/>.</summary>"
 src/SamoBot.Core/Common/IWorkHandler.cs,5,1,Tautology,,/// <summary>Processes one batch. Returns the number of processed items.</summary>
@@ -457,100 +457,100 @@ src/SamoBot.Core/Sitemaps/SitemapRefresher.cs,96,1,Tautology,,/// <summary>True 
 src/SamoBot.Core/Sitemaps/SitemapRefresher.cs,110,1,Tautology,,"/// <summary>Keeps the URLs that no earlier file had, up to the limit of the host.</summary>"
 src/SamoBot.Mcp/Program.cs,9,1,Decision Record,ADR 0013,// Configure all logs to go to stderr (stdout is used for the MCP protocol messages).
 src/SamoBot.Mcp/Program.cs,14,1,Tautology,,// Add the MCP services: the transport to use (stdio) and the tools to register.
-src/SamoBot.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,11,1,Tautology,,// Add LastFetchId column
-src/SamoBot.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,15,1,Tautology,,// Create foreign key to UrlFetches
-src/SamoBot.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,23,1,Tautology,,// Create index for LastFetchId
-src/SamoBot.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,28,2,Excuse,#42,"// Remove old columns (migrate data first if needed) // Note: In production, you might want to migrate existing data to UrlFetches table first"
-src/SamoBot.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,39,1,Tautology,,// Restore old columns
-src/SamoBot.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,46,1,Tautology,,// Remove new column and foreign key
-src/SamoBot.Migrations/Migrations/008_CreateIndexForUnparsedHtmlFetches.cs,11,5,Stale,,// Create a partial composite index optimized for GetUnparsedHtmlFetches query // The index covers: // - ContentType (for filtering text/html) // - FetchedAt (f
-src/SamoBot.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,11,2,Excuse,#42,"// Drop index if it exists from a previous partial migration run // (This index shouldn't exist since .Unique() on column creates a constraint, not this named i"
-src/SamoBot.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,15,1,Excuse,#42,// Check if table already exists (from partial migration run)
-src/SamoBot.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,21,1,Excuse,#42,// Create index if it doesn't exist (idempotent)
-src/SamoBot.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,41,7,Tautology,,// TEXT type for large content // JSON array of ParsedHeading // JSON array of ParsedImage // JSON object // JSON object // JSON object // JSON array of strings
-src/SamoBot.Migrations/Migrations/010_CreateRobotsTxtTable.cs,16,2,Tautology,,// TEXT type for full robots.txt content // Parsed rules as JSON
-src/SamoBot.Migrations/Migrations/010_CreateRobotsTxtTable.cs,22,1,Tautology,,// TEXT type for error details
-src/SamoBot.Migrations/Migrations/014_RedesignFrontier.cs,30,1,Tautology,,// A disabled URL has no next crawl time.
-src/SamoBot.Migrations/Migrations/014_RedesignFrontier.cs,97,1,Excuse,#42,// The rows of IndexJobs are not restored. The Down method cannot rebuild them.
-src/SamoBot.Migrations/Migrations/014_RedesignFrontier.cs,123,1,Excuse,#42,// This Down step fails when two jobs hold the same normalized URL.
-src/SamoBot.Migrations/Migrations/015_AddDashboardIndexes.cs,5,7,Excuse,#42,/// <summary> /// The two indexes are built CONCURRENTLY so a large crawl database keeps accepting writes. That needs no surrounding /// transaction and exactly
-src/SamoBot.Migrations/Migrations/015_AddDashboardIndexes.cs,20,1,Tautology,,// The page detail and content queries read the newest fetches of one URL in FetchedAt order.
-src/SamoBot.Migrations/Migrations/015_AddDashboardIndexes.cs,23,1,Tautology,,"// The host page list filters on Host and orders by LastCrawlAt DESC NULLS LAST, then Id."
-src/SamoBot.Migrations/Migrations/016_CreateSitemapTables.cs,36,1,Decision Record,ADR 0010,"// NormalizedLoc is the key to DiscoveredUrls.NormalizedUrl, as the crawler normalizes URLs."
-src/SamoBot.Migrations/Migrations/016_CreateSitemapTables.cs,50,1,Tautology,,// The page of URLs reads Host and orders by Loc. The crawl state joins on Host and NormalizedLoc.
-src/SamoBot.Migrations/Migrations/016_CreateSitemapTables.cs,55,1,Decision Record,ADR 0010,"// The index on DiscoveredUrls (Host, NormalizedUrl) is migration 022: DiscoveredUrls is a large table, so it is built concurrently."
-src/SamoBot.Migrations/Migrations/018_ReindexForDashboardSearch.cs,8,1,Decision Record,ADR 0010,// Superseded by 021. The full-table UPDATE that was here is replaced by a narrowed one that re-sends one document per URL.
-src/SamoBot.Migrations/Migrations/020_AddResolvedAddressesToHosts.cs,11,1,Tautology,,"// Comma-separated IP addresses, as the last DNS lookup returned the allowed ones."
-src/SamoBot.Migrations/Migrations/021_ReindexLatestDocuments.cs,5,6,Excuse,#44,"/// <summary> /// Search documents are keyed by the URL id and live in the Meilisearch index ""pages"". This marks the newest parsed document /// of every URL as "
-src/SamoBot.Migrations/Migrations/021_ReindexLatestDocuments.cs,25,1,Tautology,,// Re-indexing is idempotent and has nothing to undo.
-src/SamoBot.Migrations/Migrations/022_AddDiscoveredUrlsHostNormalizedUrlIndex.cs,6,7,Decision Record,ADR 0010,/// <summary> /// The crawl state and the not-in-sitemap count look up crawled pages by host and normalized URL. The index is built with /// CONCURRENTLY so tha
-src/SamoBot.Migrations/Migrations/024_AddPacingToHosts.cs,6,5,Decision Record,ADR 0010,"/// <summary> /// Adaptive politeness. The columns are added with a constant default or NULL, so PostgreSQL does not rewrite the table. /// AvgResponseMs: movin"
-src/SamoBot.Migrations/Migrations/025_CreateLinksTable.cs,6,6,Excuse,#41,"/// <summary> /// The links of a page: one row for each distinct target on each page. ToUrl is the normalized absolute target, the same /// text as DiscoveredUr"
-src/SamoBot.Migrations/Migrations/025_CreateLinksTable.cs,34,1,Tautology,,"// Leads with FromUrlId, so it also serves the outgoing list of a page and the delete before a re-parse."
-src/SamoBot.Migrations/Migrations/025_CreateLinksTable.cs,37,1,Tautology,,"// Incoming links of a page, earliest first (foundOn and the ""in"" list)."
-src/SamoBot.Migrations/Migrations/026_AddCrawlDirectives.cs,6,6,Decision Record,ADR 0010,"/// <summary> /// The crawl directives. UrlFetches.ResponseHeaders: the response headers the directive sources read (X-Robots-Tag, Link), /// as a JSON object o"
-src/SamoBot.Migrations/Migrations/027_DropRespectRobots.cs,6,4,Decision Record,ADR 0005,"/// <summary> /// robots.txt is always respected, so the switch that turned it off is gone. Jobs and URLs that were created with the /// switch off are checked "
-src/SamoBot.Tests/Api/ApiJsonContractTests.cs,9,1,Decision Record,ADR 0012,/// <summary>The dashboard reads these shapes. They must not change.</summary>
-src/SamoBot.Tests/Api/AuthHardeningTests.cs,60,1,Decision Record,ADR 0014,"// A bucket never holds fewer than 3 tokens, so the fourth call is the first one refused."
-src/SamoBot.Tests/Api/AuthSessionTests.cs,49,1,Decision Record,ADR 0014,"// The cookie slides (8 h), so keep using the session: the 24 h limit is absolute from sign-in."
-src/SamoBot.Tests/Api/AuthTestHost.cs,28,1,Tautology,,"/// <summary>A minimal in-memory API with only the auth wiring, the auth and me controllers and one echo endpoint.</summary>"
-src/SamoBot.Tests/Api/AuthTestHost.cs,51,1,Tautology,,/// <summary>The host configuration; change a value and call <c>Reload()</c> to simulate a config change.</summary>
-src/SamoBot.Tests/Api/AuthTestHost.cs,80,1,Decision Record,ADR 0014,// TestServer has no peer address: a test sets one with this header to play a client or a proxy.
-src/SamoBot.Tests/Api/RateLimitingTests.cs,12,1,Decision Record,ADR 0014,"// The burst of a bucket is max(3, permitsPerMinute / 5), so small limits give a burst of 3."
-src/SamoBot.Tests/Directives/PagePolicyRuleTests.cs,9,1,Tautology,,"/// <summary>Each rule on its own, and the composed evaluator end to end.</summary>"
-src/SamoBot.Tests/EndToEnd/CrawlJobTests.cs,20,4,Decision Record,ADR 0014,"/// <summary> /// A whole crawl with real PostgreSQL, RustFS and Meilisearch and a real HTTP stub site. /// The clock is fake, so the retry backoff of the faili"
-src/SamoBot.Tests/EndToEnd/CrawlJobTests.cs,60,1,Tautology,,"/// <summary>Runs each handler once. Returns the number of crawled, parsed and indexed items.</summary>"
-src/SamoBot.Tests/EndToEnd/CrawlJobTests.cs,84,1,Decision Record,ADR 0014,// Busy: move just past the host delay. Idle: jump to the next retry.
-src/SamoBot.Tests/EndToEnd/CrawlJobTests.cs,100,1,Decision Record,ADR 0014,"// The stub site is on a loopback address, which the seed validator rejects. The job goes straight into the repository."
-src/SamoBot.Tests/EndToEnd/InfrastructureFixture.cs,6,1,Tautology,,/// <summary>RustFS (S3 storage) and Meilisearch for the end-to-end test. PostgreSQL comes from the shared Postgres fixture.</summary>
-src/SamoBot.Tests/EndToEnd/StubSite.cs,8,4,Tautology,,"/// <summary> /// A small site on a random local port with 22 URLs: a robots.txt that blocks /private, one page that always returns 500, /// one redirect, a roo"
-src/SamoBot.Tests/EndToEnd/StubSite.cs,40,1,Tautology,,/// <summary>The paths that must be fetched with status 200 and must reach the search index.</summary>
-src/SamoBot.Tests/Fakes/FakeMarkdownConverter.cs,5,1,Tautology,,/// <summary>Returns a fixed Markdown text and records the arguments of its calls.</summary>
-src/SamoBot.Tests/Fakes/FakeSitemapSource.cs,7,1,Tautology,,/// <summary>Serves sitemap bodies by URL. An unknown URL gives 404.</summary>
-src/SamoBot.Tests/Fakes/FakeSitemapSource.cs,23,1,Tautology,,/// <summary>Answers a URL with an error status and no body.</summary>
-src/SamoBot.Tests/Fakes/LoopbackServer.cs,7,1,Tautology,,"/// <summary>A raw TCP server on loopback. The test chooses what each connection does, so it can stall or drip.</summary>"
-src/SamoBot.Tests/Fakes/LoopbackServer.cs,24,1,Tautology,,/// <summary>Accepts connections and never answers.</summary>
-src/SamoBot.Tests/Fakes/LoopbackServer.cs,27,1,Tautology,,"/// <summary>Sends valid headers at once, then one body byte every <paramref name=""interval""/>.</summary>"
-src/SamoBot.Tests/Fakes/LoopbackServer.cs,38,1,Tautology,,"/// <summary>Answers a request at once with the given status line and headers, and the body.</summary>"
-src/SamoBot.Tests/Fakes/LoopbackServer.cs,74,1,Tautology,,// The test ended.
-src/SamoBot.Tests/Fakes/LoopbackServer.cs,88,1,Tautology,,"// The client closed the connection, or the test ended."
-src/SamoBot.Tests/Fakes/RecordingHubContext.cs,6,1,Tautology,,/// <summary>A hub context that records the messages that are sent to groups. Each argument is stored as JSON text.</summary>
-src/SamoBot.Tests/Fakes/StubHttpHandler.cs,3,1,Tautology,,/// <summary>A hand-written HTTP handler. The test sets the response or the exception.</summary>
-src/SamoBot.Tests/Fakes/TestDirectives.cs,7,1,Tautology,,"/// <summary>The crawl directives exactly as production composes them (<see cref=""DirectivesServiceCollectionExtensions.AddCrawlDirectives""/>).</summary>"
-src/SamoBot.Tests/Fakes/TestDirectives.cs,17,1,Tautology,,"/// <summary>The context of a page at <paramref name=""url""/>, with optional kept response headers.</summary>"
-src/SamoBot.Tests/Http/HttpTimeoutTests.cs,13,1,Tautology,,"/// <summary>The deadlines against a real socket on loopback: a server that never answers, and one that drips its body.</summary>"
-src/SamoBot.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,10,1,Decision Record,ADR 0014,"/// <summary>A guard that a page at the size cap converts fast enough to do it on demand. Timing based, so it is not in the fast suite.</summary>"
-src/SamoBot.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,16,1,Decision Record,ADR 0014,"// The plan said 2 s. On a 4-core CI-like machine that also runs the Docker tests, the fastest of three runs is about 1.2 s alone and 2.1 s under that load."
-src/SamoBot.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,30,1,Decision Record,ADR 0014,"/// <summary>The fastest of three runs counts: a slow machine or a garbage collection pause hits one run, a slow algorithm hits all of them.</summary>"
-src/SamoBot.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,37,1,Tautology,,// JIT and type loading are not what this test measures
-src/SamoBot.Tests/Parsing/ParseHandlerTests.cs,8,1,Tautology,,/// <summary>The parse handler with the crawl directives exactly as production composes them.</summary>
-src/SamoBot.Tests/Postgres/CrashRecoveryTests.cs,31,1,Tautology,,// The worker dies here. Nothing completes the batch.
-src/SamoBot.Tests/Postgres/PostgresFixture.cs,9,1,Tautology,,/// <summary>One PostgreSQL container for all integration tests. It runs the real migrations.</summary>
-src/SamoBot.Tests/Postgres/PostgresFixture.cs,41,1,Tautology,,/// <summary>Removes all rows. Call it at the start of each test.</summary>
-src/SamoBot.Tests/Postgres/PostgresHostAddressCacheTests.cs,9,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
-src/SamoBot.Tests/Postgres/PostgresHostHoldTests.cs,10,4,Stale,,"/// <summary> /// One request in flight per host. UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>. /// The base delay of the"
-src/SamoBot.Tests/Postgres/PostgresHostHoldTests.cs,134,1,Tautology,,// The worker dies here. Nothing completes the URL.
-src/SamoBot.Tests/Postgres/PostgresJobEventsTests.cs,6,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
-src/SamoBot.Tests/Postgres/PostgresJobLinkTests.cs,9,1,Tautology,,"/// <summary>The link read model of a job and the requeue of the frontier. Run with <c>--filter ""Category=Integration""</c>.</summary>"
-src/SamoBot.Tests/Postgres/PostgresJobLinkTests.cs,60,1,Tautology,,"/// <summary>One link in every state, in the order of <see cref=""LinkState""/>.</summary>"
-src/SamoBot.Tests/Postgres/PostgresJobProgressReaderTests.cs,8,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
-src/SamoBot.Tests/Postgres/PostgresJobProgressReaderTests.cs,69,1,Stale,,// UNVERIFIED: written without Docker.
-src/SamoBot.Tests/Postgres/PostgresPacingTests.cs,10,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
-src/SamoBot.Tests/Postgres/PostgresSitemapQueueTests.cs,10,1,Stale,,"/// <summary>UNVERIFIED in the authoring environment: written without Docker, so these tests have never run.</summary>"
-src/SamoBot.Tests/Postgres/PostgresSitemapTests.cs,9,1,Stale,,"/// <summary>UNVERIFIED in the authoring environment: written without Docker, so these tests have never run.</summary>"
-src/SamoBot.Tests/Postgres/PostgresSitemapTests.cs,40,1,Tautology,,"/// <summary>Queues the host, claims it and completes the claim with the given files.</summary>"
-src/SamoBot.Tests/Postgres/PostgresTestData.cs,7,1,Tautology,,/// <summary>Direct SQL inserts for the integration tests. The tests do not use the adapters to prepare data.</summary>
-src/SamoBot.Tests/Postgres/PostgresTestData.cs,23,1,Tautology,,/// <summary>Inserts a URL and its host row. The host is due at the fake start time.</summary>
-src/SamoBot.Tests/Postgres/PostgresTestData.cs,45,1,Tautology,,/// <summary>Inserts a fetch with stored HTML for a URL. The parser can claim it.</summary>
-src/SamoBot.Tests/Postgres/PostgresUrlFrontierTests.cs,102,1,Stale,,/// <summary>UNVERIFIED: written without Docker.</summary>
-src/SamoBot.Tests/Postgres/PostgresUrlFrontierTests.cs,197,1,Stale,,// UNVERIFIED: written without Docker.
-src/SamoBot.Tests/Sitemaps/SitemapParserTests.cs,89,1,Tautology,,"// Each ""é"" is 2 UTF-8 bytes raw but 6 bytes once percent-encoded, so the raw loc fits and the normalized form does not."
-src/SamoBot.Tests/Sitemaps/SitemapXml.cs,7,1,Tautology,,/// <summary>Builds sitemap documents for the tests.</summary>
-src/SamoBot.Tests/Worker/PollingWorkerTests.cs,13,1,Tautology,,/// <summary>The test sets what each call does. The call number starts at 1.</summary>
-src/SamoBot.Worker/PollingDelays.cs,5,1,Tautology,,/// <summary>The wait after a batch with no work.</summary>
-src/SamoBot.Worker/PollingDelays.cs,8,1,Tautology,,/// <summary>The wait after a batch that threw an exception.</summary>
-src/SamoBot.Worker/PollingWorker.cs,8,5,Tautology,,"/// <summary> /// Runs one <see cref=""IWorkHandler""/> in a loop. Each batch gets its own DI scope. /// The loop waits 1 second when a batch has no work and 5 se"
-src/SamoBot.Worker/PollingWorker.cs,58,1,Decision Record,ADR 0013,// The host is stopping. The loop ends at the next check.
+src/SamoBot.Core.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,11,1,Tautology,,// Add LastFetchId column
+src/SamoBot.Core.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,15,1,Tautology,,// Create foreign key to UrlFetches
+src/SamoBot.Core.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,23,1,Tautology,,// Create index for LastFetchId
+src/SamoBot.Core.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,28,2,Excuse,#42,"// Remove old columns (migrate data first if needed) // Note: In production, you might want to migrate existing data to UrlFetches table first"
+src/SamoBot.Core.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,39,1,Tautology,,// Restore old columns
+src/SamoBot.Core.Migrations/Migrations/005_AddLastFetchIdToDiscoveredUrlsAndRemoveOldColumns.cs,46,1,Tautology,,// Remove new column and foreign key
+src/SamoBot.Core.Migrations/Migrations/008_CreateIndexForUnparsedHtmlFetches.cs,11,5,Stale,,// Create a partial composite index optimized for GetUnparsedHtmlFetches query // The index covers: // - ContentType (for filtering text/html) // - FetchedAt (f
+src/SamoBot.Core.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,11,2,Excuse,#42,"// Drop index if it exists from a previous partial migration run // (This index shouldn't exist since .Unique() on column creates a constraint, not this named i"
+src/SamoBot.Core.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,15,1,Excuse,#42,// Check if table already exists (from partial migration run)
+src/SamoBot.Core.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,21,1,Excuse,#42,// Create index if it doesn't exist (idempotent)
+src/SamoBot.Core.Migrations/Migrations/009_CreateParsedDocumentsTable.cs,41,7,Tautology,,// TEXT type for large content // JSON array of ParsedHeading // JSON array of ParsedImage // JSON object // JSON object // JSON object // JSON array of strings
+src/SamoBot.Core.Migrations/Migrations/010_CreateRobotsTxtTable.cs,16,2,Tautology,,// TEXT type for full robots.txt content // Parsed rules as JSON
+src/SamoBot.Core.Migrations/Migrations/010_CreateRobotsTxtTable.cs,22,1,Tautology,,// TEXT type for error details
+src/SamoBot.Core.Migrations/Migrations/014_RedesignFrontier.cs,30,1,Tautology,,// A disabled URL has no next crawl time.
+src/SamoBot.Core.Migrations/Migrations/014_RedesignFrontier.cs,97,1,Excuse,#42,// The rows of IndexJobs are not restored. The Down method cannot rebuild them.
+src/SamoBot.Core.Migrations/Migrations/014_RedesignFrontier.cs,123,1,Excuse,#42,// This Down step fails when two jobs hold the same normalized URL.
+src/SamoBot.Core.Migrations/Migrations/015_AddDashboardIndexes.cs,5,7,Excuse,#42,/// <summary> /// The two indexes are built CONCURRENTLY so a large crawl database keeps accepting writes. That needs no surrounding /// transaction and exactly
+src/SamoBot.Core.Migrations/Migrations/015_AddDashboardIndexes.cs,20,1,Tautology,,// The page detail and content queries read the newest fetches of one URL in FetchedAt order.
+src/SamoBot.Core.Migrations/Migrations/015_AddDashboardIndexes.cs,23,1,Tautology,,"// The host page list filters on Host and orders by LastCrawlAt DESC NULLS LAST, then Id."
+src/SamoBot.Core.Migrations/Migrations/016_CreateSitemapTables.cs,36,1,Decision Record,ADR 0010,"// NormalizedLoc is the key to DiscoveredUrls.NormalizedUrl, as the crawler normalizes URLs."
+src/SamoBot.Core.Migrations/Migrations/016_CreateSitemapTables.cs,50,1,Tautology,,// The page of URLs reads Host and orders by Loc. The crawl state joins on Host and NormalizedLoc.
+src/SamoBot.Core.Migrations/Migrations/016_CreateSitemapTables.cs,55,1,Decision Record,ADR 0010,"// The index on DiscoveredUrls (Host, NormalizedUrl) is migration 022: DiscoveredUrls is a large table, so it is built concurrently."
+src/SamoBot.Core.Migrations/Migrations/018_ReindexForDashboardSearch.cs,8,1,Decision Record,ADR 0010,// Superseded by 021. The full-table UPDATE that was here is replaced by a narrowed one that re-sends one document per URL.
+src/SamoBot.Core.Migrations/Migrations/020_AddResolvedAddressesToHosts.cs,11,1,Tautology,,"// Comma-separated IP addresses, as the last DNS lookup returned the allowed ones."
+src/SamoBot.Core.Migrations/Migrations/021_ReindexLatestDocuments.cs,5,6,Excuse,#44,"/// <summary> /// Search documents are keyed by the URL id and live in the Meilisearch index ""pages"". This marks the newest parsed document /// of every URL as "
+src/SamoBot.Core.Migrations/Migrations/021_ReindexLatestDocuments.cs,25,1,Tautology,,// Re-indexing is idempotent and has nothing to undo.
+src/SamoBot.Core.Migrations/Migrations/022_AddDiscoveredUrlsHostNormalizedUrlIndex.cs,6,7,Decision Record,ADR 0010,/// <summary> /// The crawl state and the not-in-sitemap count look up crawled pages by host and normalized URL. The index is built with /// CONCURRENTLY so tha
+src/SamoBot.Core.Migrations/Migrations/024_AddPacingToHosts.cs,6,5,Decision Record,ADR 0010,"/// <summary> /// Adaptive politeness. The columns are added with a constant default or NULL, so PostgreSQL does not rewrite the table. /// AvgResponseMs: movin"
+src/SamoBot.Core.Migrations/Migrations/025_CreateLinksTable.cs,6,6,Excuse,#41,"/// <summary> /// The links of a page: one row for each distinct target on each page. ToUrl is the normalized absolute target, the same /// text as DiscoveredUr"
+src/SamoBot.Core.Migrations/Migrations/025_CreateLinksTable.cs,34,1,Tautology,,"// Leads with FromUrlId, so it also serves the outgoing list of a page and the delete before a re-parse."
+src/SamoBot.Core.Migrations/Migrations/025_CreateLinksTable.cs,37,1,Tautology,,"// Incoming links of a page, earliest first (foundOn and the ""in"" list)."
+src/SamoBot.Core.Migrations/Migrations/026_AddCrawlDirectives.cs,6,6,Decision Record,ADR 0010,"/// <summary> /// The crawl directives. UrlFetches.ResponseHeaders: the response headers the directive sources read (X-Robots-Tag, Link), /// as a JSON object o"
+src/SamoBot.Core.Migrations/Migrations/027_DropRespectRobots.cs,6,4,Decision Record,ADR 0005,"/// <summary> /// robots.txt is always respected, so the switch that turned it off is gone. Jobs and URLs that were created with the /// switch off are checked "
+src/SamoBot.Core.Tests/Api/ApiJsonContractTests.cs,9,1,Decision Record,ADR 0012,/// <summary>The dashboard reads these shapes. They must not change.</summary>
+src/SamoBot.Core.Tests/Api/AuthHardeningTests.cs,60,1,Decision Record,ADR 0014,"// A bucket never holds fewer than 3 tokens, so the fourth call is the first one refused."
+src/SamoBot.Core.Tests/Api/AuthSessionTests.cs,49,1,Decision Record,ADR 0014,"// The cookie slides (8 h), so keep using the session: the 24 h limit is absolute from sign-in."
+src/SamoBot.Core.Tests/Api/AuthTestHost.cs,28,1,Tautology,,"/// <summary>A minimal in-memory API with only the auth wiring, the auth and me controllers and one echo endpoint.</summary>"
+src/SamoBot.Core.Tests/Api/AuthTestHost.cs,51,1,Tautology,,/// <summary>The host configuration; change a value and call <c>Reload()</c> to simulate a config change.</summary>
+src/SamoBot.Core.Tests/Api/AuthTestHost.cs,80,1,Decision Record,ADR 0014,// TestServer has no peer address: a test sets one with this header to play a client or a proxy.
+src/SamoBot.Core.Tests/Api/RateLimitingTests.cs,12,1,Decision Record,ADR 0014,"// The burst of a bucket is max(3, permitsPerMinute / 5), so small limits give a burst of 3."
+src/SamoBot.Core.Tests/Directives/PagePolicyRuleTests.cs,9,1,Tautology,,"/// <summary>Each rule on its own, and the composed evaluator end to end.</summary>"
+src/SamoBot.Core.Tests/EndToEnd/CrawlJobTests.cs,20,4,Decision Record,ADR 0014,"/// <summary> /// A whole crawl with real PostgreSQL, RustFS and Meilisearch and a real HTTP stub site. /// The clock is fake, so the retry backoff of the faili"
+src/SamoBot.Core.Tests/EndToEnd/CrawlJobTests.cs,60,1,Tautology,,"/// <summary>Runs each handler once. Returns the number of crawled, parsed and indexed items.</summary>"
+src/SamoBot.Core.Tests/EndToEnd/CrawlJobTests.cs,84,1,Decision Record,ADR 0014,// Busy: move just past the host delay. Idle: jump to the next retry.
+src/SamoBot.Core.Tests/EndToEnd/CrawlJobTests.cs,100,1,Decision Record,ADR 0014,"// The stub site is on a loopback address, which the seed validator rejects. The job goes straight into the repository."
+src/SamoBot.Core.Tests/EndToEnd/InfrastructureFixture.cs,6,1,Tautology,,/// <summary>RustFS (S3 storage) and Meilisearch for the end-to-end test. PostgreSQL comes from the shared Postgres fixture.</summary>
+src/SamoBot.Core.Tests/EndToEnd/StubSite.cs,8,4,Tautology,,"/// <summary> /// A small site on a random local port with 22 URLs: a robots.txt that blocks /private, one page that always returns 500, /// one redirect, a roo"
+src/SamoBot.Core.Tests/EndToEnd/StubSite.cs,40,1,Tautology,,/// <summary>The paths that must be fetched with status 200 and must reach the search index.</summary>
+src/SamoBot.Core.Tests/Fakes/FakeMarkdownConverter.cs,5,1,Tautology,,/// <summary>Returns a fixed Markdown text and records the arguments of its calls.</summary>
+src/SamoBot.Core.Tests/Fakes/FakeSitemapSource.cs,7,1,Tautology,,/// <summary>Serves sitemap bodies by URL. An unknown URL gives 404.</summary>
+src/SamoBot.Core.Tests/Fakes/FakeSitemapSource.cs,23,1,Tautology,,/// <summary>Answers a URL with an error status and no body.</summary>
+src/SamoBot.Core.Tests/Fakes/LoopbackServer.cs,7,1,Tautology,,"/// <summary>A raw TCP server on loopback. The test chooses what each connection does, so it can stall or drip.</summary>"
+src/SamoBot.Core.Tests/Fakes/LoopbackServer.cs,24,1,Tautology,,/// <summary>Accepts connections and never answers.</summary>
+src/SamoBot.Core.Tests/Fakes/LoopbackServer.cs,27,1,Tautology,,"/// <summary>Sends valid headers at once, then one body byte every <paramref name=""interval""/>.</summary>"
+src/SamoBot.Core.Tests/Fakes/LoopbackServer.cs,38,1,Tautology,,"/// <summary>Answers a request at once with the given status line and headers, and the body.</summary>"
+src/SamoBot.Core.Tests/Fakes/LoopbackServer.cs,74,1,Tautology,,// The test ended.
+src/SamoBot.Core.Tests/Fakes/LoopbackServer.cs,88,1,Tautology,,"// The client closed the connection, or the test ended."
+src/SamoBot.Core.Tests/Fakes/RecordingHubContext.cs,6,1,Tautology,,/// <summary>A hub context that records the messages that are sent to groups. Each argument is stored as JSON text.</summary>
+src/SamoBot.Core.Tests/Fakes/StubHttpHandler.cs,3,1,Tautology,,/// <summary>A hand-written HTTP handler. The test sets the response or the exception.</summary>
+src/SamoBot.Core.Tests/Fakes/TestDirectives.cs,7,1,Tautology,,"/// <summary>The crawl directives exactly as production composes them (<see cref=""DirectivesServiceCollectionExtensions.AddCrawlDirectives""/>).</summary>"
+src/SamoBot.Core.Tests/Fakes/TestDirectives.cs,17,1,Tautology,,"/// <summary>The context of a page at <paramref name=""url""/>, with optional kept response headers.</summary>"
+src/SamoBot.Core.Tests/Http/HttpTimeoutTests.cs,13,1,Tautology,,"/// <summary>The deadlines against a real socket on loopback: a server that never answers, and one that drips its body.</summary>"
+src/SamoBot.Core.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,10,1,Decision Record,ADR 0014,"/// <summary>A guard that a page at the size cap converts fast enough to do it on demand. Timing based, so it is not in the fast suite.</summary>"
+src/SamoBot.Core.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,16,1,Decision Record,ADR 0014,"// The plan said 2 s. On a 4-core CI-like machine that also runs the Docker tests, the fastest of three runs is about 1.2 s alone and 2.1 s under that load."
+src/SamoBot.Core.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,30,1,Decision Record,ADR 0014,"/// <summary>The fastest of three runs counts: a slow machine or a garbage collection pause hits one run, a slow algorithm hits all of them.</summary>"
+src/SamoBot.Core.Tests/Markdown/ReverseMarkdownConverterPerformanceTests.cs,37,1,Tautology,,// JIT and type loading are not what this test measures
+src/SamoBot.Core.Tests/Parsing/ParseHandlerTests.cs,8,1,Tautology,,/// <summary>The parse handler with the crawl directives exactly as production composes them.</summary>
+src/SamoBot.Core.Tests/Postgres/CrashRecoveryTests.cs,31,1,Tautology,,// The worker dies here. Nothing completes the batch.
+src/SamoBot.Core.Tests/Postgres/PostgresFixture.cs,9,1,Tautology,,/// <summary>One PostgreSQL container for all integration tests. It runs the real migrations.</summary>
+src/SamoBot.Core.Tests/Postgres/PostgresFixture.cs,41,1,Tautology,,/// <summary>Removes all rows. Call it at the start of each test.</summary>
+src/SamoBot.Core.Tests/Postgres/PostgresHostAddressCacheTests.cs,9,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresHostHoldTests.cs,10,4,Stale,,"/// <summary> /// One request in flight per host. UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>. /// The base delay of the"
+src/SamoBot.Core.Tests/Postgres/PostgresHostHoldTests.cs,134,1,Tautology,,// The worker dies here. Nothing completes the URL.
+src/SamoBot.Core.Tests/Postgres/PostgresJobEventsTests.cs,6,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresJobLinkTests.cs,9,1,Tautology,,"/// <summary>The link read model of a job and the requeue of the frontier. Run with <c>--filter ""Category=Integration""</c>.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresJobLinkTests.cs,60,1,Tautology,,"/// <summary>One link in every state, in the order of <see cref=""LinkState""/>.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresJobProgressReaderTests.cs,8,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresJobProgressReaderTests.cs,69,1,Stale,,// UNVERIFIED: written without Docker.
+src/SamoBot.Core.Tests/Postgres/PostgresPacingTests.cs,10,1,Stale,,"/// <summary>UNVERIFIED: written without Docker. Run with <c>--filter ""Category=Integration""</c>.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresSitemapQueueTests.cs,10,1,Stale,,"/// <summary>UNVERIFIED in the authoring environment: written without Docker, so these tests have never run.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresSitemapTests.cs,9,1,Stale,,"/// <summary>UNVERIFIED in the authoring environment: written without Docker, so these tests have never run.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresSitemapTests.cs,40,1,Tautology,,"/// <summary>Queues the host, claims it and completes the claim with the given files.</summary>"
+src/SamoBot.Core.Tests/Postgres/PostgresTestData.cs,7,1,Tautology,,/// <summary>Direct SQL inserts for the integration tests. The tests do not use the adapters to prepare data.</summary>
+src/SamoBot.Core.Tests/Postgres/PostgresTestData.cs,23,1,Tautology,,/// <summary>Inserts a URL and its host row. The host is due at the fake start time.</summary>
+src/SamoBot.Core.Tests/Postgres/PostgresTestData.cs,45,1,Tautology,,/// <summary>Inserts a fetch with stored HTML for a URL. The parser can claim it.</summary>
+src/SamoBot.Core.Tests/Postgres/PostgresUrlFrontierTests.cs,102,1,Stale,,/// <summary>UNVERIFIED: written without Docker.</summary>
+src/SamoBot.Core.Tests/Postgres/PostgresUrlFrontierTests.cs,197,1,Stale,,// UNVERIFIED: written without Docker.
+src/SamoBot.Core.Tests/Sitemaps/SitemapParserTests.cs,89,1,Tautology,,"// Each ""é"" is 2 UTF-8 bytes raw but 6 bytes once percent-encoded, so the raw loc fits and the normalized form does not."
+src/SamoBot.Core.Tests/Sitemaps/SitemapXml.cs,7,1,Tautology,,/// <summary>Builds sitemap documents for the tests.</summary>
+src/SamoBot.Core.Tests/Worker/PollingWorkerTests.cs,13,1,Tautology,,/// <summary>The test sets what each call does. The call number starts at 1.</summary>
+src/SamoBot.Core.Worker/PollingDelays.cs,5,1,Tautology,,/// <summary>The wait after a batch with no work.</summary>
+src/SamoBot.Core.Worker/PollingDelays.cs,8,1,Tautology,,/// <summary>The wait after a batch that threw an exception.</summary>
+src/SamoBot.Core.Worker/PollingWorker.cs,8,5,Tautology,,"/// <summary> /// Runs one <see cref=""IWorkHandler""/> in a loop. Each batch gets its own DI scope. /// The loop waits 1 second when a batch has no work and 5 se"
+src/SamoBot.Core.Worker/PollingWorker.cs,58,1,Decision Record,ADR 0013,// The host is stopping. The loop ends at the next check.
 src/frontend/eslint.config.js,8,3,Tautology,,"// The same limits as the C# build (see README.md, ""Limits""). Every rule is an error. // A React component is one function that holds its markup, so .tsx files "
 src/frontend/eslint.config.js,24,1,Tautology,,// The same as the C# ban on #pragma and [SuppressMessage]: no eslint-disable comments.
 src/frontend/eslint.config.js,28,1,Tautology,,// The same as the C# ban on #pragma and [SuppressMessage]: no eslint-disable comments.

@@ -1,61 +1,85 @@
-# Dashboard API contract
+# API contract
 
-Source of truth for shapes: `src/frontend/src/types/api.ts`. The C# records in `SamoBot.Api/Contracts` must serialize to exactly those shapes (camelCase, enums as strings, ISO 8601 dates). Change a shape on both sides in the same change (ADR 0012).
+The C# records in `SamoBot.Core.Contracts` serialize as camelCase, ISO 8601 dates. The REST API and the MCP tools return the same
+shapes, because both call `CrawlService` and map with `CrawlMapper` (ADR 0012, ADR 0019). `CoreApiClient` in the same project is a
+typed .NET client for the REST API; the dashboard uses it (ADR 0020).
 
-Auth: a cookie session (`POST /api/v1/auth/google`). The `X-Api-Key` scheme keeps working for scripts and for the Vite dev server proxy (`DEV_API_KEY`). The MCP server does not call this API; it reads Meilisearch directly. Every endpoint below needs either. Errors: `400` with `ProblemDetails`, `401` when not signed in, `404` when missing.
+Auth: every endpoint and the MCP server need the API key, as the header `X-Api-Key` or as `Authorization: Bearer <key>`.
+Without a valid key the answer is `401`. Errors are `ProblemDetails`.
 
-Transport notes:
-- Sessions last at most 24 hours from sign-in and the account is checked against the allowlist on every request, so removing an account signs it out on the next call (`401`).
-- Rate limits (token buckets, per signed-in user, otherwise per client address): 300 requests per minute per signed-in user (`RateLimiting:UserPermitsPerMinute`; the deprecated `RateLimiting:PermitsPerMinute` is still read when the new key is not set, and logs a warning at startup), 120 per anonymous address, 10 per minute on `POST /api/v1/auth/google`, 10 per minute for an `X-Api-Key` that does not match. The hub is limited like any path (the requests that open a connection). Over a limit the answer is `429` with `Retry-After` (seconds) and a body with `title`, `status` and `detail`.
-- Every cookie-authenticated `POST`, `PUT`, `PATCH` and `DELETE` needs `X-Requested-With: samobot`. That includes the SignalR negotiate request: the client sends the header through the `headers` option of `withUrl`.
-- The hub (`/hubs/*`) and `POST /api/v1/auth/google` check the `Origin` header when a browser sends one. It must be the API's own origin or one of `Cors:Origins`, otherwise `403`. Calls without `Origin` (scripts) pass.
-- Cross-origin browsers can read the response headers `X-Content-Truncated`, `X-Content-Stored-Bytes` and `X-Content-Cut-At-Crawl`, and `Retry-After` of `GET /crawls/{token}` (exposed by CORS). On `GET /pages/{id}/content` and `/markdown`, `X-Content-Truncated: true` means the response holds only the first 2 MB of the stored copy. `X-Content-Cut-At-Crawl: true` means the crawler itself stopped reading that page at its 5 MB cap, so the stored copy lacks the end of the page.
+Rate limits (token buckets): 300 requests per minute per authenticated client (`RateLimiting:UserPermitsPerMinute`), 120 per
+anonymous address, 10 per minute for a key that does not match. Over a limit the answer is `429` with `Retry-After` (seconds).
+
+## REST
 
 | Method and path | Request | Response |
 |---|---|---|
-| `POST /api/v1/auth/google` | `GoogleSignInRequest` | `204` and `Set-Cookie`; `403` if the account is not allowed |
-| `POST /api/v1/auth/logout` | | `204` |
-| `GET /api/v1/me` | | `Me` |
-| `GET /api/v1/hosts?query&sort=host\|pages\|failed\|lastCrawl&limit&offset` | | `SitesResponse`; `offset` 0 to 100000 and `query` up to 200 characters, otherwise `400` |
-| `GET /api/v1/hosts/{host}` | | `SiteDetail`; `400` when `{host}` is not a plain host (optionally `:port`) |
-| `GET /api/v1/hosts/{host}/pages?query&state=all\|ok\|redirect\|error&limit&offset` | | `Page<PageSummary>`; same caps as the hosts list; `400` for an invalid `{host}` |
-| `GET /api/v1/hosts/{host}/robots` | | `RobotsDto` (exists today as `RobotsResponse`; same fields) |
-| `GET /api/v1/hosts/{host}/sitemaps?limit&offset` | | `SitemapDto` |
-| `POST /api/v1/hosts/explain` | `{ url }` | `ExplainDto` |
-| `GET /api/v1/pages/{id}` | | `PageDetail` |
-| `GET /api/v1/pages/{id}/links?direction=out\|in&limit&offset` | | `Page<PageLinkDto>` = `{ total, items: [{ url, text, internal, noFollow, pageId, statusCode }] }`; `direction` defaults to `out`; `limit` 1 to 200 (default 50), `offset` 0 to 100000; `400` for a bad direction or offset, `404` for an unknown page |
-| `GET /api/v1/pages/{id}/content` | | raw stored body, `text/plain`, size-capped (`X-Content-Truncated`), with the size of the whole stored body in `X-Content-Stored-Bytes`, `404` if not stored, `403` (problem details) when the page's policy forbids a stored copy (`noarchive`); sent with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and an inline `Content-Disposition` |
-| `GET /api/v1/pages/{id}/markdown` | | the stored body converted on demand to clean Markdown (headings, text, lists, tables, links, images; no scripts, styles or navigation; relative URLs made absolute; a body stored as Markdown or plain text is returned unchanged), `text/markdown; charset=utf-8`; `404` if not stored, `403` (problem details) for `noarchive`; same `X-Content-Truncated` (true when the source HTML was cut at the cap), `nosniff`, CSP and inline `Content-Disposition` (`page-{id}.md`) headers as `/content` |
-| `GET /api/v1/search?q&host&limit&offset` | | `SearchResponse` (one document per URL, in the Meilisearch index `pages`; the services delete the retired `parsed_documents` index on startup, see ADR 0007) |
-| `GET /api/v1/crawl-jobs?limit` | | `CrawlJobDto[]`; every `CrawlJobDto` carries `token` (the UUID of `GET /crawls/{token}`; this list shows the token of every job to any signed-in user, and the status endpoint checks the sign-in and not the owner, so the token is a handle and not a secret), `mode` (the name of its preset, such as `page`, `site` or `spider`, as in `POST` and `GET /crawls`; `custom` for a job made by `POST /crawl-jobs` or before modes) and `settings` (a `CrawlSettingsDto`, below); `maxDepth` and `maxUrls` repeat two of its fields |
-| `GET /api/v1/crawl-modes` | | `200 { limits: { maxUrlsPerJob, maxLinkLimit, maxDepth }, modes: [ { name, title, line, settings, overridable } ] }`, the presets of `Crawler:Modes` (`page`, `site`, `spider` and the ones added in configuration) with the `CrawlSettingsDto` of their defaults and the names of the settings a request may replace (`maxDepth`, `linkLimit`, `followExternalLinks`). Authenticated like the rest |
-| `POST /api/v1/crawls` | `{ mode, url, useJsRendering?, linkLimit?, maxDepth?, followExternalLinks? }`, `mode` being a preset of `Crawler:Modes` (`page`, `site` or `spider`, or one added in configuration) | `202 CrawlStartedDto` = `{ token, jobId, mode, status, statusUrl }` (`status` is the status of the crawl when the request answers: `running`, or `discovering` for a preset that seeds from the sitemap) with `Location` and `statusUrl` pointing at `GET /crawls/{token}`. `linkLimit` (1 to `limits.maxLinkLimit`, 10000 by default), `maxDepth` (0 to `limits.maxDepth`, 10 by default, 0 is this page only) and `followExternalLinks` replace the setting of the preset, but only the ones the `overridable` list of the mode names: `page` allows none, `site` `maxDepth` and `linkLimit`, `spider` all three. The effective URL limit is never above `limits.maxUrlsPerJob`. `400` is a `ValidationProblemDetails` whose `errors` hold every problem of the request at once, by field: `url` (invalid URL), `mode` (unknown mode), and `linkLimit`, `maxDepth` or `followExternalLinks` (locked for this mode, or out of range). `404` or `409` when the job cannot be started; the job is cancelled then, so none is left pending |
-| `GET /api/v1/crawls/{token}` | | `200 CrawlStatusDto` always (never `202`), with `Retry-After: 2` while `done` is false; `404` for an unknown token. See below |
-| `GET /api/v1/crawl-jobs/{id}` | | `CrawlJobDto` |
-| `POST /api/v1/crawl-jobs` | `CreateCrawlJobRequest` | `201 CrawlJobDto`; `400` for a seed URL that is not allowed, a `maxDepth` outside 0 to `limits.maxDepth`, or a `maxUrls` outside 1 to `limits.maxUrlsPerJob`. A job without a `maxUrls` gets `limits.maxUrlsPerJob`; its `mode` is `custom` |
-| `POST /api/v1/crawl-jobs/{id}/actions` | `{ action: CrawlJobAction }` (`start`, `pause`, `cancel`, `recrawl`, `retry-failed`, `reprocess`) | `204`; `409` with the reason when the action is not allowed. `recrawl` queues every link of the job again, `retry-failed` only the failed and retrying ones; both make a finished job run again. `reprocess` is allowed only for a `Completed` job: the job is `Running` again, URLs whose body was skipped for a type that is stored now are fetched again, and the stored pages are parsed and indexed again (nothing stored is fetched again) |
-| `GET /api/v1/crawl-jobs/{id}/pages?limit&offset` | | `{ total, items: JobPage[] }`: the URLs of the job; `limit` 1 to 200 (default 50), `offset` up to 100000, otherwise `400`; `404` for an unknown job |
-| `GET /api/v1/crawl-jobs/{id}/links?filter=all\|problems\|notIndexed\|pending\|indexed&query&limit&offset` | | `Page<JobLinkDto>`: each link with its `state`, a `reason` sentence and the status of its steps (`fetch`, `store`, `parse`, `index`) |
-| `POST /api/v1/crawl-jobs/{id}/links/{linkId}/recrawl` | | `204`; `409` when the link is in flight, not part of the job, or the job was cancelled |
-| `GET /api/v1/crawl-jobs/{id}/progress` | | `CrawlProgress` |
-| `GET /api/v1/crawl-jobs/{id}/events?after&limit` | | `CrawlEvent[]`, ascending by `id`. Every event carries its stored `id`, here and on the hub, so a client counts an event once whichever path delivered it. `limit` defaults to 100 (1..500). Without `after`: the newest `limit` events. With `after` (negative counts as 0): events with `id > after`, at most `limit`; the next cursor is the largest `id` returned. |
-| `GET /api/v1/analytics/overview?range` | | `AnalyticsOverview` |
-| `GET /api/v1/analytics/hosts?range` | | `HostAnalytics[]` |
-| `GET /api/v1/analytics/status-codes?range&host` | | `StatusClassCounts` |
-| `GET /api/v1/analytics/content-types?range&host` | | `ContentTypeCount[]` |
-| `GET /api/v1/analytics/timeseries?range&host&bucket=hour\|day` | | `TimeseriesPoint[]` |
+| `POST /v1/crawls` | `{ conversationId, url, scope?, maxPages?, maxDepth? }` | `202 CrawlDto` with `Location` for a new crawl; `200 CrawlDto` with `Idempotent-Replayed: true` and `Location` when the same `conversationId` and URL already have a crawl with the same options; `422` with the existing crawl in `crawl` when they have one with other options; `400 ValidationProblemDetails` with every problem by field (`conversationId`, `url`, `scope`, `maxPages`, `maxDepth`); `429` when the key already runs `Crawler:MaxActiveJobsPerClient` (5) crawls |
+| `GET /v1/crawls?cursor&limit` | | `200 { items: CrawlSummaryDto[], nextCursor }`, the key's crawls newest first; `limit` 1 to 100 (default 20); `nextCursor` is `null` on the last page; `400` for a cursor this API did not return |
+| `GET /v1/crawls/{id}` | | `200 CrawlDto`, with `Retry-After: 2` while `done` is false; `404` for an unknown or expired id |
+| `GET /v1/crawls/{id}/content?cursor&limit&url&maxChars` | | `200 ContentDto`; `400` for a cursor this API did not return; `404` for an unknown id |
+| `DELETE /v1/crawls/{id}` | | `200 CrawlDto` (cancelled, or unchanged when it was already done); `404` for an unknown id |
 
-Notes
-- Percentiles use `percentile_cont` over `UrlFetches.ResponseTimeMs`. `requests` counts rows of `UrlFetches`; `pages` counts `DiscoveredUrls` rows with a fetch.
-- A site's `failed` counts pages whose last fetch was 4xx/5xx or never completed, and disabled URLs with another failure reason; redirects, robots-disallowed and blocked-address URLs are not counted. The sites overview is cached for 30 seconds.
-- A site's `status`: `Crawling` if a Running job has its host; `Paused` if its newest job is Paused; `Crawled` if it has fetches; else `Never`.
-- robots.txt is always respected. `CreateCrawlJobRequest` has no switch for it, and a `respectRobots` field in a request is ignored.
-- `CrawlJobDto.links` (`JobLinkSummary`) counts the links of the job by state and lists why the failed ones failed. A link's state: `Queued`, `Fetching`, `Retrying` (failed, tried again automatically), `Parsing`, `Indexing`, `Indexed`, `NotIndexed` (the site asked: noindex, canonical elsewhere, unavailable_after), `Skipped` (robots.txt, blocked address, redirect, not HTML, empty body) or `Failed`. A recrawled link reads as `Queued` until it is fetched again; its fetch history stays.
-- Seed URL rules for `POST /crawl-jobs`: absolute `http` or `https` only; reject loopback, private, link-local and metadata addresses (SSRF).
-- `snippet` is plain text plus `<mark>`/`</mark>`; the client must not use `dangerouslySetInnerHTML`.
-- Page links (table `Links`, written by the parser in the same transaction that stores the page): every http and https link of a page, internal or external, in scope or not, deduplicated by normalized target (the first anchor wins), at most 2000 for each page; targets longer than 2048 characters are skipped. `PageDetail.parsed.linkCount` and `internalLinkCount` count those rows (internal = same host and port as the page). A re-parse replaces the links of the page. Pages parsed before this feature have no rows until they are parsed again, so their counts are 0 and they list no links. Links come only from parsing, so the `reprocess` action of a completed job fills them for its pages (migration 029 does not reopen finished jobs on its own).
-- `PageDetail.foundOn` is `{ pageId, url }` of the page with the earliest stored link to this page (same job, not the page itself), or `null` (seeds, or no link stored yet).
-- `GET /pages/{id}/links`: `direction=out` lists the links on the page, ordered by their order of storage; `url` is the target, `text` the anchor (or `null`), `pageId` and `statusCode` describe the target when it is a known page of the same job (else `null`). `direction=in` lists the pages that link to this page, earliest first: `url` is the linking page, `text` its anchor, `internal` whether it is on the same host, `pageId` and `statusCode` the linking page and its latest fetch status. `statusCode` is `null` when the page has no fetch yet.
-- `CrawlSettingsDto`: `{ maxDepth, maxUrls, maxRedirects, followExternalLinks, seedFromSitemap, redirectScope, result }`, camelCase, with the enums as lower-case strings: `redirectScope` is `samehost`, `wwwvariant` or `anyhost`, `result` is `page` or `progress`. `maxDepth` and `maxUrls` are `null` for none. Every crawl is defined by these settings and a mode is a preset of them, so a client reads the settings and not the name of the mode.
-- `CrawlStatusDto`: `{ token, jobId, mode, url, status, done, createdAt, startedAt, completedAt, counts: { discovered, fetched, stored, indexed, failed, skipped }, limit, settings, sitemap, result, error }`. `status` is `queued`, `discovering`, `running`, `completed`, `failed` or `cancelled`; `done` is true for the last three. A paused job is reported as `running`. `discovering` is only for a crawl that seeds from the sitemap (`settings.seedFromSitemap`), while its sitemaps are read. `limit` is the URL limit of the crawl (`settings.maxUrls` after the ceiling), `null` for a crawl whose `settings.result` is `page`. `sitemap` is only for a crawl that seeds from the sitemap: `{ found, urls }` once the sitemaps are read, else `null`; `urls` is the number of sitemap URLs added to the crawl (duplicates and the URL limit leave some out) and `found` is true when it is above 0. `result` is only for a crawl whose `settings.result` is `page`, once done: `{ pageId, finalUrl, title, statusCode, indexed, notIndexedReason, markdownUrl, contentUrl }`; the two URLs are the routes of `GET /pages/{id}/markdown` and `/content`. `error` is one sentence that says why a crawl failed (a crawl with `settings.result` `page` that completes with no stored page is `failed`), else `null`; a cancelled crawl of that kind has `error` "The crawl was cancelled". The sentences have no final period. A redirect that the crawl rejected (past `settings.maxRedirects`, or to an address that is not http or https) has its own sentence. The status does not carry the target of a redirect. A crawl whose redirects cannot leave the host that completes with one link, a seed that redirects to another address, stays `completed` and has `error` "The URL redirects to another address, which this crawl does not follow". A crawl with `settings.result` `page` whose page is still being parsed or indexed is `running` with `done` false, so `result` is never read before the index is settled; `result.statusCode` is `null` when no status is known. `counts` count the links of the job: `discovered` is every link, `fetched` every link whose fetch is over whatever its answer (failed and skipped links included, so `fetched` counts requests that ended, not pages that were read), and `stored` the pages that have a stored body (`Parsing`, `Indexing`, `Indexed` and `NotIndexed`).
-- `CrawlProgress.delaySource` is `adaptive` when the delay applied after the last fetch is larger than the host's base delay, else `robots.txt` or `default`.
+### Starting a crawl
+
+- `conversationId`: required, 1 to 128 characters of letters, digits, `.`, `_`, `:` or `-`. Use a UUID per conversation.
+- `url`: an absolute `http` or `https` URL that is not a local or private host. It is normalized (case, default port, fragment,
+  tracking parameters) before it is used.
+- `scope`: `page` (default) or `site`. A page crawl fetches only the URL and its redirects; `maxPages` and `maxDepth` are
+  ignored. A site crawl reads the sitemaps of the host first, then follows links on that host (and on its `www.` variant when
+  the URL redirects there).
+- `maxPages`: site only, 1 to `Crawler:MaxPagesPerJob` (5,000), default `Crawler:DefaultSitePages` (100). It caps the URLs the
+  crawl discovers, so it is also the most pages it fetches.
+- `maxDepth`: site only, 0 to `Crawler:MaxDepth` (10), default `Crawler:DefaultSiteDepth` (5). Sitemap URLs are at depth 1.
+
+**Idempotency.** The key is the SHA-256 of the conversation id and the normalized URL. The options are not part of it. A crawl
+that failed or was cancelled does not hold its key: the same request starts a new crawl.
+
+### CrawlDto
+
+`{ id, status, done, conversationId, url, scope, maxPages, maxDepth, progress, error, createdAt, startedAt, completedAt,
+expiresAt, links: { self, content } }`
+
+- `status`: `seeding` (a site crawl reading its sitemaps), `running`, `completed`, `failed` or `cancelled`. `done` is true for
+  the last three.
+- `progress`: `{ discovered, queued, fetched, pages, failed, excluded, excludedBy }`. `pages` is the number of pages with
+  content. `excludedBy` counts the URLs left out by reason: `robots`, `blocked-address`, `redirect-rejected`, `noindex`,
+  `noarchive`, `canonical-elsewhere`, `not-text` or `empty`. `failed` counts URLs that ended with an HTTP error or after
+  `5` failed attempts.
+- `failed` is the status of a crawl that finished without a single page. `error` then says why in one sentence (for example
+  "robots.txt does not allow SamoBot to fetch this page."). It is `null` otherwise.
+- `expiresAt`: the crawl and its content are deleted then (`Crawler:RetentionDays`, 7).
+
+### CrawlSummaryDto
+
+`{ id, status, done, conversationId, url, scope, maxPages, maxDepth, error, createdAt, completedAt, links }`: a `CrawlDto`
+without progress, so a list costs one query. `error` is the stored reason of a failure, if any; `GET /v1/crawls/{id}` explains it
+in a sentence.
+
+### Content
+
+`ContentDto` is `{ id, status, done, pages, items, nextCursor }`, `items` being
+`{ url, canonicalUrl, title, description, language, statusCode, fetchedAt, contentHash, truncated, markdown }`.
+
+- Pages come in the order they were stored. `limit` is 1 to 100 (default 20). Pass `nextCursor` as `cursor` to read on.
+  `nextCursor` is `null` only when the crawl is done and every page has been read; while a crawl runs, a cursor is always
+  returned, so a client can come back for the pages stored later.
+- A response holds at most about 4 MB of Markdown, and always at least one page.
+- `maxChars` trims the Markdown of each page; a trimmed page has `truncated: true`. `truncated` is also true when the fetch
+  stopped at the 5 MB body cap.
+- `url` returns only the page with that URL (normalized like `POST`), or no item; the cursor is `null` then.
+- `contentHash` is the SHA-256 of the Markdown, so a client can skip duplicates.
+- HTML is converted to Markdown (headings, text, lists, tables, links and images with absolute URLs; no scripts, styles or
+  navigation). A body served as Markdown or plain text is kept as it is.
+
+## MCP
+
+The API serves MCP over Streamable HTTP, stateless, at `/mcp`, with the same key. The tools:
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `start_crawl` | `conversationId`, `url`, `scope?`, `maxPages?`, `maxDepth?` | `CrawlDto`; a replay returns the same crawl. A conflict, too many active crawls or an invalid request is a tool error with the reason |
+| `get_crawl_status` | `id`, `waitSeconds?` (0 to 25) | `CrawlDto`; waits up to `waitSeconds` for the crawl to finish |
+| `get_crawl_content` | `id`, `cursor?`, `limit?` (default 5), `url?`, `maxChars?` (default 200,000) | `ContentDto` |
+
+An unknown id or a foreign cursor is a tool error.

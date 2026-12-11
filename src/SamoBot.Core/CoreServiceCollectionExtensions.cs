@@ -2,9 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SamoBot.Core.Crawling;
 using SamoBot.Core.Directives;
-using SamoBot.Core.Indexing;
 using SamoBot.Core.Jobs;
-using SamoBot.Core.Parsing;
 using SamoBot.Core.Sitemaps;
 
 namespace SamoBot.Core;
@@ -19,35 +17,19 @@ public static class CoreServiceCollectionExtensions
         return services
             .AddCrawlDirectives()
             .AddCrawling()
-            .AddParsing()
-            .AddIndexing()
-            .AddJobs()
-            .AddSitemaps();
+            .AddJobs();
     }
 
     private static IServiceCollection AddCrawling(this IServiceCollection services) => services
         .AddScoped<RobotsGate>()
-        .AddScoped<FetcherResolver>()
+        .AddScoped<PageProcessor>()
         .AddScoped<FetchRecorder>()
         .AddScoped<CrawlUrlHandler>()
-        .AddScoped<CrawlBatchHandler>();
-
-    private static IServiceCollection AddParsing(this IServiceCollection services) => services
-        .AddScoped<ParsePageHandler>()
-        .AddScoped<ParseBatchHandler>();
-
-    private static IServiceCollection AddIndexing(this IServiceCollection services) => services
-        .AddScoped<IndexBatchHandler>();
+        .AddScoped<CrawlBatchHandler>()
+        .AddScoped<SiteSeedHandler>();
 
     private static IServiceCollection AddJobs(this IServiceCollection services) => services
-        .AddScoped<CrawlJobService>()
-        .AddScoped<JobCompletionHandler>();
-
-    private static IServiceCollection AddSitemaps(this IServiceCollection services) => services
-        .AddSingleton<SitemapEnqueueSchedule>()
-        .AddScoped<SitemapRefresher>()
-        .AddScoped<SiteSeeder>()
-        .AddScoped<SitemapOverviewService>()
-        .AddScoped<SitemapBatchHandler>()
-        .AddScoped<SiteSeedBatchHandler>();
+        .AddScoped<CrawlService>()
+        .AddScoped<JobCompletionHandler>()
+        .AddScoped<RetentionHandler>();
 }

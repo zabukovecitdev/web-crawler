@@ -1,22 +1,14 @@
-# SamoBot: PostgreSQL is the only queue. Run with:
-#   cp .env.example .env   (then set DASHBOARD_API_KEY: openssl rand -hex 32)
+# SamoBot: PostgreSQL is the only store and the only queue. Run with:
+#   cp .env.example .env   (then set SAMOBOT_API_KEY: openssl rand -hex 32)
 #   docker compose up --build
 #
+# The core is postgres, migrations, worker and api (http://localhost:5080: /v1/crawls and /mcp).
+# The dashboard is dashboard-web (http://localhost:8081) and dashboard-api. It reaches the core only
+# through the core API, with SAMOBOT_API_KEY. Google sign-in needs GOOGLE_CLIENT_ID and an allowlist.
+#
 # Every published port binds to 127.0.0.1. Publish on another interface only behind a firewall:
-# the defaults for the database, storage and search credentials are development values.
+# the default database password is a development value.
 services:
-  # Dashboard on http://localhost:8081. nginx serves the build and forwards /api and /hubs to the API.
-  frontend:
-    image: samobot-frontend
-    build:
-      context: src/frontend
-      args:
-        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-    ports:
-      - "127.0.0.1:8081:8080"
-    depends_on:
-      - api
-    restart: unless-stopped
   postgres:
     image: postgres:16-alpine
     ports:
@@ -34,45 +26,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  rustfs:
-    image: rustfs/rustfs:1.0.5
-    ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
-    environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
-      RUSTFS_CONSOLE_ENABLE: "true"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-      start_period: 20s
-    volumes:
-      - rustfs_data:/data
-
-  meilisearch:
-    image: getmeili/meilisearch:v1.11
-    ports:
-      - "127.0.0.1:7700:7700"
-    environment:
-      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-masterKey}
-      MEILI_ENV: development
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    volumes:
-      - meilisearch_data:/meili_data
-
   migrations:
     image: samobot-migrations
     build:
       context: .
-      dockerfile: src/SamoBot.Migrations/Dockerfile
+      dockerfile: src/SamoBot.Core.Migrations/Dockerfile
     environment:
       Database__ConnectionString: Host=postgres;Port=5432;Database=samobot;Username=samobot;Password=${POSTGRES_PASSWORD:-samobot}
     depends_on:
@@ -80,102 +38,77 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # Optional JavaScript rendering: docker compose --profile js up (see docs/operations.md, "JavaScript rendering").
-  # Chrome sits on its own networks, never on the default network, so it cannot reach the database,
-  # storage, search or the API. Only the worker shares the internal "browser" network with it.
-  chrome:
-    image: chromedp/headless-shell:158.0.8127.18
-    profiles: ["js"]
-    networks:
-      browser:
-        ipv4_address: 172.31.251.10
-      chrome_egress: {}
-    restart: unless-stopped
-
   worker:
     image: samobot-worker
     build:
       context: .
-      dockerfile: src/SamoBot.Worker/Dockerfile
-    networks:
-      - default
-      - browser
+      dockerfile: src/SamoBot.Core.Worker/Dockerfile
     environment:
       Database__ConnectionString: Host=postgres;Port=5432;Database=samobot;Username=samobot;Password=${POSTGRES_PASSWORD:-samobot}
-      MinIO__Endpoint: rustfs
-      MinIO__AccessKey: ${S3_ACCESS_KEY:-minioadmin}
-      MinIO__SecretKey: ${S3_SECRET_KEY:-minioadmin}
-      Meilisearch__Host: http://meilisearch:7700
-      Meilisearch__ApiKey: ${MEILI_MASTER_KEY:-masterKey}
-      ChromeRendering__Enabled: ${CHROME_RENDERING_ENABLED:-false}
-      Crawler__MaxUrlsPerJob: ${CRAWLER_MAX_URLS_PER_JOB:-50000}
-      # An IP, not the name "chrome": Chrome's DevTools endpoint rejects any other Host header.
-      ChromeRendering__CdpEndpoint: http://172.31.251.10:9222
-      # Health probes on loopback only: Chrome, which renders untrusted pages, shares the "browser" network with the worker.
-      ASPNETCORE_URLS: http://127.0.0.1:8080
+      Crawler__MaxPagesPerJob: ${CRAWLER_MAX_PAGES_PER_JOB:-5000}
+      Crawler__RetentionDays: ${CRAWLER_RETENTION_DAYS:-7}
     # The Kubernetes default. Longer than ShutdownTimeoutSeconds (20), so a running batch can finish before SIGKILL.
     stop_grace_period: 30s
     depends_on:
       migrations:
         condition: service_completed_successfully
-      rustfs:
-        condition: service_healthy
-      meilisearch:
-        condition: service_healthy
     restart: unless-stopped
 
   api:
     image: samobot-api
     build:
       context: .
-      dockerfile: src/SamoBot.Api/Dockerfile
+      dockerfile: src/SamoBot.Core.Api/Dockerfile
     ports:
       - "127.0.0.1:5080:8080"
     environment:
       Database__ConnectionString: Host=postgres;Port=5432;Database=samobot;Username=samobot;Password=${POSTGRES_PASSWORD:-samobot}
-      MinIO__Endpoint: rustfs
-      MinIO__AccessKey: ${S3_ACCESS_KEY:-minioadmin}
-      MinIO__SecretKey: ${S3_SECRET_KEY:-minioadmin}
-      Meilisearch__Host: http://meilisearch:7700
-      Meilisearch__ApiKey: ${MEILI_MASTER_KEY:-masterKey}
-      DashboardApi__Key: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY to the dashboard API key (openssl rand -hex 32)}
-      Crawler__MaxUrlsPerJob: ${CRAWLER_MAX_URLS_PER_JOB:-50000}
-      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
-      Auth__AllowedEmailsCsv: ${AUTH_ALLOWED_EMAILS:-}
-      Auth__AllowedDomainsCsv: ${AUTH_ALLOWED_DOMAINS:-}
-      # Compose serves plain http on localhost. Set AUTH_ALLOW_INSECURE_COOKIE=false behind HTTPS.
-      Auth__AllowInsecureCookie: ${AUTH_ALLOW_INSECURE_COOKIE:-true}
-      Cors__Origins__0: ${CORS_ORIGIN:-http://localhost:5173}
-      # The API sees the dashboard's nginx, not the client. Trust X-Forwarded-For from the private networks
-      # compose uses, so the rate limits count real client addresses. Never expose the API port directly.
-      ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8
-      ForwardedHeaders__KnownNetworks__1: 172.16.0.0/12
-      ForwardedHeaders__KnownNetworks__2: 192.168.0.0/16
+      Api__Key: ${SAMOBOT_API_KEY:?Set SAMOBOT_API_KEY to the API key (openssl rand -hex 32)}
+      Crawler__MaxPagesPerJob: ${CRAWLER_MAX_PAGES_PER_JOB:-5000}
+      Crawler__RetentionDays: ${CRAWLER_RETENTION_DAYS:-7}
+      Crawler__MaxActiveJobsPerClient: ${CRAWLER_MAX_ACTIVE_JOBS:-5}
     # The Kubernetes default. Longer than ShutdownTimeoutSeconds (20), so requests in flight can finish.
     stop_grace_period: 30s
     depends_on:
       migrations:
         condition: service_completed_successfully
-      rustfs:
-        condition: service_healthy
-      meilisearch:
-        condition: service_healthy
     restart: unless-stopped
 
-networks:
-  default: {}
-  browser:
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.31.251.0/24
-  chrome_egress:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 172.31.250.0/24
+  dashboard-api:
+    image: samobot-dashboard-api
+    build:
+      context: .
+      dockerfile: src/SamoBot.Dashboard.Api/Dockerfile
+    environment:
+      CoreApi__BaseUrl: http://api:8080
+      CoreApi__Key: ${SAMOBOT_API_KEY:?Set SAMOBOT_API_KEY to the API key (openssl rand -hex 32)}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Auth__AllowedEmailsCsv: ${AUTH_ALLOWED_EMAILS:-}
+      Auth__AllowedDomainsCsv: ${AUTH_ALLOWED_DOMAINS:-}
+      # Compose serves plain http on localhost. Set AUTH_ALLOW_INSECURE_COOKIE=false behind HTTPS.
+      Auth__AllowInsecureCookie: ${AUTH_ALLOW_INSECURE_COOKIE:-true}
+      # The dashboard API sees the dashboard's nginx, not the browser. Trust X-Forwarded-For from the private
+      # networks compose uses, so rate limits count real client addresses. Never publish this port.
+      ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8
+      ForwardedHeaders__KnownNetworks__1: 172.16.0.0/12
+      ForwardedHeaders__KnownNetworks__2: 192.168.0.0/16
+    stop_grace_period: 30s
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # nginx serves the build and forwards /api to dashboard-api (same origin, no CORS).
+  dashboard-web:
+    image: samobot-dashboard-web
+    build:
+      context: src/SamoBot.Dashboard.Web
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - dashboard-api
+    restart: unless-stopped
 
 volumes:
   postgres_data:
-  rustfs_data:
-  meilisearch_data:

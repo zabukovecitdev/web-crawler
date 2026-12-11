@@ -1,72 +1,67 @@
 # SamoBot
 
-SamoBot is a polite web crawler with a live dashboard. It obeys robots.txt and the directives of each page, paces every host
-by how fast it answers, and refuses to connect to private addresses. PostgreSQL is the only queue: the frontier, the fetches,
-the parsed pages, the jobs and the events all live in one database. Crawled pages are indexed in Meilisearch, and an MCP server
-makes that search available to AI assistants.
+SamoBot is a polite web crawler that turns web pages into clean Markdown for AI agents (see
+[ADR 0019](docs/adr/0019-clean-content-for-agents.md)). An agent asks for a URL, gets an id back at once, checks the progress
+and then reads the content a few pages at a time. The same three operations are an HTTP API and an MCP server.
 
-A crawl starts with one choice, a mode. A mode is a named preset of the settings every crawl has (stay on one host or follow links
-out, number of pages, depth, sitemap seeding, redirects, what the result shows), and new modes are added in configuration
-(`Crawler:Modes`). Every mode may take overrides of its settings in a request, but only where the preset allows: a single page is
-locked, a whole site takes a depth and a page limit, a spider also whether to follow links out.
+SamoBot obeys robots.txt and the directives of each page, paces every host by how fast it answers, and refuses to connect to
+private addresses. PostgreSQL is the only store and the only queue: the jobs, the frontier and the Markdown all live in one
+database, and a crawl is deleted after `Crawler:RetentionDays` (7).
 
-| Mode | For | What it does |
-|---|---|---|
-| **Single page** | Ad hoc questions | Fetches one URL, indexes it and returns it as Markdown. Follows redirects, no links. |
-| **Whole site** | Indexing a site | Seeds from the sitemaps of the host, then follows links on that host only. A server cap (`Crawler:MaxUrlsPerJob`, 50,000) applies. |
-| **Spider** | Exploring outward | Follows links, also to other sites, up to a link limit (500 by default, at most 10,000) and a depth (3, at most 10). |
+| Scope | What it does |
+|---|---|
+| `page` (default) | Fetches one URL, follows its redirects, and keeps it as Markdown. |
+| `site` | Seeds from the sitemaps of the host, then follows links on that host, up to `maxPages` (100, at most 5,000) and `maxDepth` (5, at most 10). |
 
 ```
-                +-----------------------------+
- Dashboard ---> |  Api   (REST + SignalR)     |<--- LISTEN crawl_events
-                +--------------+--------------+
-                               |
-                               v
-                       +---------------+
-                       |  PostgreSQL   |  frontier, fetches, pages, jobs, events
-                       +-------+-------+
-                               ^
-        claim with a lease     |     record one result
-   +---------------------------+--------------------------+
-   |  Worker                                              |
-   |  crawl loop --> RustFS (HTML, Markdown, plain text)  |
-   |  parse loop <-- RustFS, adds links to the frontier   |
-   |  index loop --> Meilisearch                          |
-   |  completion loop (marks finished jobs)               |
-   |  sitemap loop (sitemaps of finished jobs' hosts)     |
-   |  seeding loop (sitemap URLs into waiting crawls)     |
-   +------------------------------------------------------+
+ Agent --- REST /v1/crawls ---+
+ Agent --- MCP  /mcp ---------+--> Core.Api ---> PostgreSQL <--- Core.Worker
+ Person -- Dashboard.Web -----> Dashboard.Api      (jobs, URLs,     seeding loop (sitemaps)
+            (Google sign-in)    --- REST, key --+   pages, hosts,   crawl loop (fetch, robots, Markdown)
+                                                    robots.txt)     completion loop, retention loop
 ```
+
+The dashboard is a separate client: it reaches the core only through the core API ([ADR 0020](docs/adr/0020-dashboard-as-a-client-of-the-core.md)).
 
 ## How to run
 
 ```bash
 cp .env.example .env
-openssl rand -hex 32   # put the output in .env as DASHBOARD_API_KEY
+openssl rand -hex 32   # put the output in .env as SAMOBOT_API_KEY
 docker compose up --build
 ```
 
-The dashboard is on http://localhost:8081 and the API on port 5080. Google sign-in, the API key, rate limits, JavaScript
-rendering and the tests are described in [docs/operations.md](docs/operations.md). To search the crawled pages from an AI
-assistant, see the [MCP server](src/SamoBot.Mcp/README.md).
+The core API is on port 5080 and the dashboard on http://localhost:8081. Signing in to the dashboard needs a Google OAuth
+web client: set `GOOGLE_CLIENT_ID` and `AUTH_ALLOWED_EMAILS` (or `AUTH_ALLOWED_DOMAINS`) in `.env`, and add
+`http://localhost:8081` to the client's authorised JavaScript origins. An older database from before ADR 0019 must be dropped first (`docker compose down -v`): the
+migration refuses to run on the old schema.
 
-Start a crawl in the dashboard (New crawl) or with the API, then poll its token:
+Start a crawl, poll it, then read its content:
 
 ```bash
-curl -H "X-Api-Key: $DASHBOARD_API_KEY" -H 'Content-Type: application/json' \
-  -d '{"mode":"page","url":"https://example.com/"}' http://localhost:5080/api/v1/crawls
-curl -H "X-Api-Key: $DASHBOARD_API_KEY" http://localhost:5080/api/v1/crawls/{token}
+curl -H "X-Api-Key: $SAMOBOT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"conversationId":"7f6d0c1e-2b1a-4c55-9d8e-0c6b1c7a2f10","url":"https://example.com/"}' http://localhost:5080/v1/crawls
+curl -H "X-Api-Key: $SAMOBOT_API_KEY" http://localhost:5080/v1/crawls/{id}
+curl -H "X-Api-Key: $SAMOBOT_API_KEY" http://localhost:5080/v1/crawls/{id}/content
 ```
 
-`mode` is a preset listed by `GET /api/v1/crawl-modes` (`page`, `site` or `spider`, or one added in configuration). `site` and
-`spider` take `linkLimit` and `maxDepth`, `spider` also `followExternalLinks`; a `page` takes none. For a `page`, the status has
-`result.markdownUrl` when it is done. See [docs/api-contract.md](docs/api-contract.md).
+The id is idempotent: the same `conversationId` and URL return the same crawl, and another conversation crawls the URL again.
+See [docs/api-contract.md](docs/api-contract.md).
+
+### MCP
+
+The API serves MCP over streamable HTTP at `/mcp`, with the tools `start_crawl`, `get_crawl_status` and `get_crawl_content`.
+Send the API key as `Authorization: Bearer <key>` (or `X-Api-Key`). For Claude Code:
+
+```bash
+claude mcp add --transport http samobot http://localhost:5080/mcp --header "Authorization: Bearer $SAMOBOT_API_KEY"
+```
 
 ## Interesting parts
 
 ### The claim pattern
 
-Every stage of the worker does the same three steps: claim rows with a lease, do the work, record one result in one
+Every loop of the worker does the same three steps: claim rows with a lease, do the work, record one result in one
 transaction. A crawl claim takes at most one due URL for each host and locks the host row, and that row also holds the time of
 the next allowed request. A worker that dies leaves only a lease, and when the lease ends the next claim takes the row again.
 This is why PostgreSQL can be the only queue. See [the claim pattern](docs/architecture.md#the-claim-pattern),
@@ -78,8 +73,7 @@ Checking the URL text is not enough, because a public name can resolve to a priv
 So the check runs at connect time: `SafeConnect` resolves the host, drops every address that `IpAddressPolicy` denies (private,
 loopback, link-local and metadata, CGNAT, and IPv6 forms that carry such an IPv4 address) and connects to an allowed one by IP.
 The request URL is not rewritten, so the Host header and the TLS server name stay the host name, and cached addresses are
-checked again on every use. Headless Chrome resolves names itself, so its container sits on a network that cannot reach private
-ranges. See [network safety](docs/architecture.md#network-safety-ssrf) and [ADR 0002](docs/adr/0002-network-safety.md).
+checked again on every use. See [network safety](docs/architecture.md#network-safety-ssrf) and [ADR 0002](docs/adr/0002-network-safety.md).
 
 ### Adaptive politeness
 
@@ -99,15 +93,21 @@ Support for a new directive is one class registered in `AddCrawlDirectives`. See
 
 ## Projects
 
-`Core` (domain, use cases, port interfaces, no I/O packages), `Adapters` (PostgreSQL, HTTP, browser, S3 storage, Meilisearch,
-HTML), `Worker`, `Api`, `Migrations`, `SamoBot.Mcp` (search server for AI tools), `Analyzers` (the no-comments analyzer) and
-`Tests`. The dashboard is in `src/frontend/`.
+The crawler: `SamoBot.Core` (domain, use cases, port interfaces, no I/O packages), `SamoBot.Core.Adapters` (PostgreSQL, HTTP,
+HTML and Markdown), `SamoBot.Core.Worker`, `SamoBot.Core.Api` (REST and MCP), `SamoBot.Core.Migrations`,
+`SamoBot.Core.Contracts` (the API's request and response types and a typed client) and `SamoBot.Core.Tests`.
 
-The compiler enforces the dependency rule: `Core` references no project.
+The dashboard: `SamoBot.Dashboard.Api` (Google sign-in, forwards to the core API), `SamoBot.Dashboard.Web` (React) and
+`SamoBot.Dashboard.Tests`.
+
+Shared: `SamoBot.Hosting` (health probes, forwarded headers) and `SamoBot.Analyzers` (the no-comments analyzer).
+
+The compiler enforces the dependency rules: `SamoBot.Core` references no project, and the dashboard references only
+`SamoBot.Core.Contracts` and `SamoBot.Hosting`.
 
 ## Quality gates
 
-The build fails when a method or function breaks the analyzer limits for C# and TypeScript: complexity, length, parameters,
+The build fails when a method or function breaks the analyzer limits: complexity, length, parameters,
 nesting and file size (see [the limits](docs/architecture.md#limits-the-build-enforces-them)). Source files have no comments.
 Decisions live in ADRs ([ADR 0001](docs/adr/0001-decisions-live-in-adrs-not-comments.md)), and a baseline that may only shrink
 keeps it that way. Stryker.NET mutation testing checks the tests of `SamoBot.Core` and fails below a score of 75 %
@@ -117,7 +117,6 @@ keeps it that way. Stryker.NET mutation testing checks the tests of `SamoBot.Cor
 
 - [docs/operations.md](docs/operations.md): running, configuration, security settings and tests
 - [docs/architecture.md](docs/architecture.md): how the crawler works and the limits the build enforces
-- [docs/api-contract.md](docs/api-contract.md): the HTTP API of the dashboard
+- [docs/api-contract.md](docs/api-contract.md): the HTTP API and the MCP tools
 - [docs/adr/](docs/adr/README.md): the architecture decision records
 - [docs/mutation-testing.md](docs/mutation-testing.md): mutation testing with Stryker.NET
-- [src/SamoBot.Mcp/README.md](src/SamoBot.Mcp/README.md): the MCP search server

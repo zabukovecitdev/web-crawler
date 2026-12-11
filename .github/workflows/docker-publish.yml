@@ -30,37 +30,17 @@ jobs:
       - name: Build with analyzers as errors
         run: dotnet build SamoBot.sln -warnaserror
       - name: Unit tests
-        run: dotnet test src/SamoBot.Tests --no-build --filter "Category!=Integration"
+        run: dotnet test src/SamoBot.Core.Tests --no-build --filter "Category!=Integration"
+      - name: Dashboard API tests
+        run: dotnet test src/SamoBot.Dashboard.Tests --no-build
       - name: Integration tests
-        run: dotnet test src/SamoBot.Tests --no-build --filter "Category=Integration"
+        run: dotnet test src/SamoBot.Core.Tests --no-build --filter "Category=Integration"
 
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      frontend: ${{ steps.diff.outputs.frontend }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Find out whether the frontend changed
-        id: diff
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- src/frontend | grep -q .; then
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "frontend=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  frontend:
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+  dashboard-web:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: src/frontend
+        working-directory: src/SamoBot.Dashboard.Web
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -69,7 +49,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: src/frontend/package-lock.json
+          cache-dependency-path: src/SamoBot.Dashboard.Web/package-lock.json
       - name: Install
         run: npm ci
       - name: Lint
@@ -82,7 +62,7 @@ jobs:
         run: npm run build
 
   build:
-    needs: check
+    needs: [check, dashboard-web]
     if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     permissions:
@@ -94,11 +74,20 @@ jobs:
       matrix:
         image:
           - name: samobot-worker
-            dockerfile: src/SamoBot.Worker/Dockerfile
+            dockerfile: src/SamoBot.Core.Worker/Dockerfile
+            context: .
           - name: samobot-api
-            dockerfile: src/SamoBot.Api/Dockerfile
+            dockerfile: src/SamoBot.Core.Api/Dockerfile
+            context: .
           - name: samobot-migrations
-            dockerfile: src/SamoBot.Migrations/Dockerfile
+            dockerfile: src/SamoBot.Core.Migrations/Dockerfile
+            context: .
+          - name: samobot-dashboard-api
+            dockerfile: src/SamoBot.Dashboard.Api/Dockerfile
+            context: .
+          - name: samobot-dashboard-web
+            dockerfile: src/SamoBot.Dashboard.Web/Dockerfile
+            context: src/SamoBot.Dashboard.Web
 
     steps:
       - name: Checkout repository
@@ -124,7 +113,7 @@ jobs:
         id: build-and-push
         uses: docker/build-push-action@0565240e2d4ab88bba5387d719585280857ece09 # v5.0.0
         with:
-          context: .
+          context: ${{ matrix.image.context }}
           file: ${{ matrix.image.dockerfile }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/${{ matrix.image.name }}:${{ env.COMMIT_HASH }}

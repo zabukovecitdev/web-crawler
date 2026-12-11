@@ -1,6 +1,6 @@
 # 0006. Stored content and Markdown
 
-Status: Accepted
+Status: Accepted, amended by [ADR 0019](0019-clean-content-for-agents.md): Markdown is made at crawl time and stored in PostgreSQL; there is no object storage.
 
 ## Decision
 

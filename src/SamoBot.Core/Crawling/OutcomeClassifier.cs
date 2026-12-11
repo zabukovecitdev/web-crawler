@@ -5,7 +5,6 @@ namespace SamoBot.Core.Crawling;
 public static class OutcomeClassifier
 {
     public const int MaxFailures = 5;
-    public static readonly TimeSpan RecrawlInterval = TimeSpan.FromDays(1);
 
     public static CrawlOutcome Classify(FetchResponse response, int failCount) => response switch
     {
@@ -15,7 +14,7 @@ public static class OutcomeClassifier
 
     private static CrawlOutcome ClassifyStatus(FetchResponse response, int failCount) => response.StatusCode switch
     {
-        >= 200 and <= 299 => new Succeeded(RecrawlInterval),
+        >= 200 and <= 299 => new Succeeded(),
         301 or 302 or 303 or 307 or 308 when HasLocation(response) => new Redirected(response.RedirectLocation!),
         0 or 429 or (>= 500 and <= 599) => ClassifyFailure(response, failCount),
         var code => new Disabled($"http-{code}")

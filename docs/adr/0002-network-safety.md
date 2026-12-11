@@ -35,17 +35,7 @@ link-local (cloud metadata), CGNAT, multicast, reserved and documentation ranges
 - `PostgresHostAddressCache` keys on the DNS name. A Hosts row (whose key is the authority, with or without a port) belongs to
   the name when the part before the port is that name. A name with no Hosts row is not stored.
 
-**Browser (`BrowserRequestGuard`, `BrowserFetcher.ContextOptions`).**
-- Every request of a browser context (navigation, redirect hops, sub-requests, popups) is checked against the policy. A
-  blocked request is aborted and every WebSocket is refused.
-- Only `data:` and `blob:` pass without a network check. Every other non-http scheme (`file:`, `ftp:`, `ws:`, ...) is refused.
-- A host that our resolver cannot resolve is refused, but the page is not marked blocked.
-- The browser picks the address itself, so `SafeResolver.AllAllowed` requires every address of the host to be allowed, from
-  DNS only, without the cache.
-- Service workers are off, because they would answer requests the guard never sees. Downloads are off, because a crawler
-  has no use for them.
-- Chrome resolves the name again when it connects, so a short DNS-rebinding window remains. A worker may also open a socket
-  that the route does not see. The network policy of the Chrome container (no route to private ranges) is the control for both.
+**Browser.** ADR 0019 removed JavaScript rendering, so every connection of the crawler goes through `SafeConnect`.
 
 **Settings (`CrawlerNetworkOptions`).**
 - `AllowPrivateAddresses` is for development and tests only. The worker and the API log a warning at startup when it is on.

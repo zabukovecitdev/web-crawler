@@ -7,5 +7,6 @@ public enum UrlStatus
 {
     Idle,
     InFlight,
+    Done,
     Disabled
 }

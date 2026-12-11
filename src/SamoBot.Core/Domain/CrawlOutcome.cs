@@ -10,10 +10,10 @@ public abstract record CrawlOutcome
         new(UrlStatus.Disabled, null, url.FailCount, reason, newUrl);
 }
 
-public sealed record Succeeded(TimeSpan RecrawlAfter) : CrawlOutcome
+public sealed record Succeeded : CrawlOutcome
 {
     public override UrlUpdate ToUpdate(ClaimedUrl url, DateTimeOffset now) =>
-        new(UrlStatus.Idle, now + RecrawlAfter, 0, null, null);
+        new(UrlStatus.Done, null, 0, null, null);
 }
 
 public sealed record RetryLater(string Reason, TimeSpan Delay) : CrawlOutcome

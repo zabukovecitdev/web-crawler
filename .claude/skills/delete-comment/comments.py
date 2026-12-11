@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True, check=True).stdout.strip())
 PATTERNS = ['*.cs', '*.ts', '*.tsx', '*.js']
-SKIP = {'src/frontend/public/mockServiceWorker.js'}
+SKIP = {'src/SamoBot.Dashboard.Web/public/mockServiceWorker.js'}
 DIRECTIVE = re.compile(r'^(///\s*<reference\b|/\*\*\s*@type\b)')
 BASELINE = ROOT / 'comments-baseline.txt'
 
@@ -157,7 +157,7 @@ def cmd_baseline(args):
     counts = {f: count(f) for f in source_files(['*.cs'])}
     BASELINE.write_text(''.join(f'{f}\t{n}\n' for f, n in sorted(counts.items()) if n), encoding='utf-8')
     print(f'{BASELINE.name}: {sum(counts.values())} C# comments in {sum(1 for n in counts.values() if n)} files')
-    frontend = ROOT / 'src' / 'frontend'
+    frontend = ROOT / 'src' / 'SamoBot.Dashboard.Web'
     flag = '--suppress-rule=local/no-comments' if args.allow_existing else '--prune-suppressions'
     subprocess.run(['npx', 'eslint', '.', flag], cwd=frontend, check=False)
     print(f'eslint-suppressions.json: updated with eslint {flag}')

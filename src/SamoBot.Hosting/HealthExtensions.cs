@@ -23,9 +23,11 @@ public static class HealthExtensions
     private const string StartupTag = "startup";
 
     public static IHealthChecksBuilder AddSamoBotHealth(this IServiceCollection services) =>
-        services.AddHealthChecks()
-            .AddCheck<HostStartedCheck>("started", tags: [StartupTag, ReadyTag])
+        services.AddSamoBotHostHealth()
             .AddCheck<PostgresHealthCheck>("postgres", HealthStatus.Unhealthy, [ReadyTag], PostgresTimeout);
+
+    public static IHealthChecksBuilder AddSamoBotHostHealth(this IServiceCollection services) =>
+        services.AddHealthChecks().AddCheck<HostStartedCheck>("started", tags: [StartupTag, ReadyTag]);
 
     public static void MapSamoBotHealth(this IEndpointRouteBuilder endpoints)
     {

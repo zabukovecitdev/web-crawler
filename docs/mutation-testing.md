@@ -1,17 +1,17 @@
 # Mutation testing
 
 Stryker.NET mutates `SamoBot.Core` and runs the unit tests (`Category!=Integration`) against each mutant.
-Config: `src/SamoBot.Tests/stryker-config.json`. CI: `.github/workflows/mutation.yml` (weekly in full,
+Config: `src/SamoBot.Core.Tests/stryker-config.json`. CI: `.github/workflows/mutation.yml` (weekly in full,
 on pull requests only for files changed against the base branch). The run fails below a score of 75 %.
 
 ```bash
 dotnet tool restore
-cd src/SamoBot.Tests
+cd src/SamoBot.Core.Tests
 dotnet tool run dotnet-stryker                       # everything, about 6 minutes on 4 cores
 dotnet tool run dotnet-stryker --since:origin/main   # changed files only
 ```
 
-The report is written to `src/SamoBot.Tests/StrykerOutput/<timestamp>/reports/mutation-report.html`.
+The report is written to `src/SamoBot.Core.Tests/StrykerOutput/<timestamp>/reports/mutation-report.html`.
 
 ## Baseline (2026-11-15)
 

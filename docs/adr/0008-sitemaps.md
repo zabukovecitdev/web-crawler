@@ -1,6 +1,6 @@
 # 0008. Sitemaps
 
-Status: Accepted
+Status: Accepted, amended by [ADR 0019](0019-clean-content-for-agents.md): sitemaps are read once, when a site crawl starts; there is no sitemap refresh and no sitemap tables.
 
 ## Decision
 

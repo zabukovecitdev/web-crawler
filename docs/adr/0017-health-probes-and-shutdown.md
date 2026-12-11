@@ -19,7 +19,6 @@ cancelled its running batches, so their leased URLs waited 5 minutes before anyo
 | `/health/ready` | `started`, `postgres` (`PostgresHealthCheck`, 3-second timeout) | still starting, or PostgreSQL does not answer |
 
 - Liveness and startup check no other service: a restart does not repair PostgreSQL, and would restart every replica at once.
-- Meilisearch and the storage are not checked: most of the API works without them.
 - The routes call `DisableRateLimiting()`, because frequent probes from one address would use up the anonymous bucket (ADR 0009).
 - The reason of a failed check is only logged, because the routes are anonymous.
 
@@ -27,9 +26,8 @@ cancelled its running batches, so their leased URLs waited 5 minutes before anyo
 Without a loop check its liveness would only prove that Kestrel answers, while the real failure of a worker is a batch that
 never ends. `PollingWorker` beats `LoopHeartbeats` after every batch (also after an empty or failed one, about once a second
 when idle) and forgets its loop when it stops. A loop is stalled after `LoopHeartbeatCheck.StallAfter` (10 minutes), twice the
-5-minute lease of a crawl or parse batch: a batch that runs longer has already lost its claims. The worker listens on port 8080
-in the image (`ASPNETCORE_HTTP_PORTS`) and on `http://localhost:5000` with `dotnet run`. Compose binds it to `127.0.0.1`,
-because Chrome, which renders untrusted pages, shares the `browser` network with the worker.
+5-minute lease of a crawl batch: a batch that runs longer has already lost its claims. The worker listens on port 8080
+in the image (`ASPNETCORE_HTTP_PORTS`) and on `http://localhost:5000` with `dotnet run`. Compose does not publish it.
 
 **Shutdown timeout.** The host reads `ShutdownTimeoutSeconds` and `ServicesStopConcurrently` from `appsettings.json`
 (`HostOptions`). Both the API and the worker allow 20 seconds, which leaves 10 seconds of the Kubernetes default grace period
