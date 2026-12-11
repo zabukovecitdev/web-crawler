@@ -13,31 +13,27 @@ public static class PostgresTestData
         NpgsqlDataSource dataSource,
         string status = "Running",
         string allowedHosts = """["a.example"]""",
-        int? maxUrls = null) =>
-        InsertModeJob(dataSource, CrawlPresetOptions.Custom, allowedHosts, new CrawlSettings { MaxUrls = maxUrls }, status);
-
-    public static Task<int> InsertLegacyJob(NpgsqlDataSource dataSource, int? maxDepth = null, int? maxUrls = null) =>
-        Scalar<int>(
-            dataSource,
-            """
-            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "MaxDepth", "MaxUrls")
-            VALUES ('Running', '["a.example"]', '[]', @maxDepth, @maxUrls) RETURNING "Id"
-            """,
-            new { maxDepth, maxUrls });
-
-    public static Task<int> InsertModeJob(
-        NpgsqlDataSource dataSource,
-        string mode,
-        string allowedHosts = """["a.example"]""",
+        int? maxUrls = null,
         CrawlSettings? settings = null,
-        string status = "Running") =>
+        string scope = "site") =>
         Scalar<int>(
             dataSource,
             """
-            INSERT INTO "CrawlJobs" ("Status", "AllowedHosts", "SeedUrls", "Mode", "Settings")
-            VALUES (@status, @allowedHosts, '[]', @mode, @json::jsonb) RETURNING "Id"
+            INSERT INTO "CrawlJobs" ("Token", "Owner", "ConversationId", "IdempotencyKey", "RequestHash", "Url", "Scope", "MaxPages", "MaxDepth",
+                                     "Settings", "AllowedHosts", "Status", "CreatedAt", "UpdatedAt", "ExpiresAt")
+            VALUES (gen_random_uuid(), 'owner', 'conv', md5(random()::text) || md5(random()::text), repeat('0', 64), 'https://a.example/', @scope,
+                    100, 5, @json::jsonb, @allowedHosts, @status, @now, @now, @expires)
+            RETURNING "Id"
             """,
-            new { status, allowedHosts, mode, json = JsonSerializer.Serialize(settings ?? new CrawlSettings(), JsonDefaults.Options) });
+            new
+            {
+                status,
+                allowedHosts,
+                scope,
+                now = TestData.Now,
+                expires = TestData.Now.AddDays(7),
+                json = JsonSerializer.Serialize((settings ?? new CrawlSettings()) with { MaxUrls = maxUrls ?? settings?.MaxUrls }, JsonDefaults.Options)
+            });
 
     public static async Task<int> InsertUrl(
         NpgsqlDataSource dataSource,
@@ -62,15 +58,6 @@ public static class PostgresTestData
 
     public static Task<int> SetSeed(NpgsqlDataSource dataSource, int urlId, bool isSeed = true) =>
         Scalar<int>(dataSource, """UPDATE "DiscoveredUrls" SET "IsSeed" = @isSeed WHERE "Id" = @urlId RETURNING "Id" """, new { urlId, isSeed });
-
-    public static Task<int> InsertFetch(NpgsqlDataSource dataSource, int urlId, string objectName = "obj", bool parsed = false) =>
-        Scalar<int>(
-            dataSource,
-            """
-            INSERT INTO "UrlFetches" ("DiscoveredUrlId", "FetchedAt", "StatusCode", "ContentType", "ObjectName", "ParsedAt")
-            VALUES (@urlId, @fetchedAt, 200, 'text/html', @objectName, @parsedAt) RETURNING "Id"
-            """,
-            new { urlId, fetchedAt = TestData.Now, objectName, parsedAt = parsed ? TestData.Now : (DateTimeOffset?)null });
 
     public static Task<T> Scalar<T>(NpgsqlDataSource dataSource, string sql, object? parameters = null) =>
         Run(dataSource, async connection => (await connection.ExecuteScalarAsync<T>(sql, parameters))!);

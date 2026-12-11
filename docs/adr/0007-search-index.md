@@ -1,6 +1,6 @@
 # 0007. Search index
 
-Status: Accepted. [ADR 0019](0019-clean-content-for-agents.md) plans to remove the search index; this record applies until the code is gone.
+Status: Superseded by [ADR 0019](0019-clean-content-for-agents.md). The search index was removed.
 
 ## Decision
 

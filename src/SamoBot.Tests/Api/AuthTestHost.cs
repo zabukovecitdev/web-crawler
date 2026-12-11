@@ -35,12 +35,12 @@ public sealed class AuthTestHost : IAsyncDisposable
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment ?? Environments.Development });
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["DashboardApi:Key"] = ApiKey });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Api:Key"] = ApiKey });
         builder.Configuration.AddInMemoryCollection(extraSettings ?? new Dictionary<string, string?>());
         builder.Services.AddSamoBotForwardedHeaders(builder.Configuration);
         builder.Services.AddSamoBotRateLimiting(builder.Configuration);
         builder.Services.AddSamoBotAuth(builder.Configuration);
-        builder.Services.AddControllers().AddApplicationPart(typeof(CrawlModesController).Assembly);
+        builder.Services.AddControllers().AddApplicationPart(typeof(CrawlsController).Assembly);
 
         var app = builder.Build();
         app.Use((context, next) =>

@@ -13,6 +13,8 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Hold = TimeSpan.FromSeconds(30);
 
+    private static readonly string[] LinkTargets = ["https://a.example/1", "https://other.example/x", "https://a.example/2", "https://a.example/3"];
+
     private readonly FakeTimeProvider _time = new(TestData.Now);
 
     public Task InitializeAsync() => postgres.Reset();
@@ -46,7 +48,7 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
         await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/mid", depth: 1);
 
         var claimed = await Frontier().Claim(10, Lease, Hold, default);
-        await Frontier().Complete(claimed[0], new Succeeded(TimeSpan.FromDays(1)).ToUpdate(claimed[0], TestData.Now), Fetch(), default);
+        await Frontier().Complete(claimed[0], new Succeeded().ToUpdate(claimed[0], TestData.Now), Page(), default);
         var immediately = await Frontier().Claim(10, Lease, Hold, default);
         _time.Advance(TimeSpan.FromSeconds(2));
         var afterDelay = await Frontier().Claim(10, Lease, Hold, default);
@@ -57,9 +59,9 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ClaimDoesNotReturnUrlsOfAPausedJob()
+    public async Task ClaimDoesNotReturnUrlsOfACancelledJob()
     {
-        var paused = await PostgresTestData.InsertJob(postgres.DataSource, status: "Paused");
+        var paused = await PostgresTestData.InsertJob(postgres.DataSource, status: "Cancelled");
         await PostgresTestData.InsertUrl(postgres.DataSource, paused, "https://a.example/");
 
         (await Frontier().Claim(10, Lease, Hold, default)).Should().BeEmpty();
@@ -119,68 +121,67 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
         return (await Frontier().Claim(1, Lease, Hold, default)).Single();
     }
 
-    private static FetchRecord Fetch() => new()
-    {
-        FetchedAt = TestData.Now,
-        StatusCode = 200,
-        ContentType = "text/html",
-        ContentLength = 13,
-        ResponseTimeMs = 42,
-        ObjectName = "obj-1",
-        FinalUrl = "https://a.example/"
-    };
+    private static CrawledPage Page(params NewUrl[] links) => new(
+        200,
+        new PageContent
+        {
+            Url = "https://a.example/",
+            NormalizedUrl = "https://a.example/",
+            Title = "Home",
+            StatusCode = 200,
+            Markdown = "# Home",
+            ContentHash = new string('a', 64)
+        },
+        null,
+        links);
 
     [Fact]
-    public async Task CompleteStoresFetchAndUpdatesTheUrlInOneStep()
+    public async Task CompleteStoresThePageAndMarksTheUrlDoneInOneStep()
     {
         var url = await ClaimOne("https://a.example/");
-        var update = new Succeeded(TimeSpan.FromDays(1)).ToUpdate(url, TestData.Now);
 
-        await Frontier().Complete(url, update, Fetch(), default);
+        await Frontier().Complete(url, new Succeeded().ToUpdate(url, TestData.Now), Page(), default);
 
         var row = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "DiscoveredUrls" WHERE "Id" = @id""", new { id = url.Id });
-        ((string)row.Status).Should().Be("Idle");
-        ((DateTimeOffset)row.NextCrawlAt).Should().Be(TestData.Now.AddDays(1));
+        ((string)row.Status).Should().Be("Done");
         ((DateTimeOffset)row.LastCrawlAt).Should().Be(TestData.Now);
+        ((int)row.LastStatusCode).Should().Be(200);
         ((object?)row.LeaseUntil).Should().BeNull();
-        var fetch = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "UrlFetches" WHERE "DiscoveredUrlId" = @id""", new { id = url.Id });
-        ((int)row.LastFetchId).Should().Be((int)fetch.Id);
-        ((string)fetch.ObjectName).Should().Be("obj-1");
+        var page = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "Pages" WHERE "DiscoveredUrlId" = @id""", new { id = url.Id });
+        ((string)page.Markdown).Should().Be("# Home");
+        ((string)page.Title).Should().Be("Home");
+        ((int)page.CrawlJobId).Should().Be(url.CrawlJobId);
     }
 
     [Fact]
-    public async Task TheKeptResponseHeadersOfACompletedFetchReachTheParser()
-    {
-        var url = await ClaimOne("https://a.example/");
-        var update = new Succeeded(TimeSpan.FromDays(1)).ToUpdate(url, TestData.Now);
-        var headers = new ResponseHeaders(
-        [
-            new KeyValuePair<string, IReadOnlyList<string>>("X-Robots-Tag", ["noindex", "samobot: nofollow"]),
-            new KeyValuePair<string, IReadOnlyList<string>>("Link", ["</main>; rel=canonical"])
-        ]);
-
-        await Frontier().Complete(url, update, Fetch() with { ResponseHeaders = headers }, default);
-
-        var claimed = await new PostgresParseBacklog(postgres.DataSource, _time).Claim(10, TimeSpan.FromMinutes(5), default);
-        var kept = claimed.Should().ContainSingle().Subject.ResponseHeaders;
-        kept.Values("x-robots-tag").Should().Equal("noindex", "samobot: nofollow");
-        kept.Values("link").Should().Equal("</main>; rel=canonical");
-    }
-
-    [Fact]
-    public async Task AFetchWithoutKeptHeadersStoresNullAndReadsAsNone()
+    public async Task CompleteOfASkippedPageStoresTheReasonAndNoPage()
     {
         var url = await ClaimOne("https://a.example/");
 
-        await Frontier().Complete(url, new Succeeded(TimeSpan.FromDays(1)).ToUpdate(url, TestData.Now), Fetch(), default);
+        await Frontier().Complete(url, new Succeeded().ToUpdate(url, TestData.Now), CrawledPage.Without(200, "noindex"), default);
 
-        (await PostgresTestData.Scalar<string?>(postgres.DataSource, """SELECT "ResponseHeaders" FROM "UrlFetches" """)).Should().BeNull();
-        var claimed = await new PostgresParseBacklog(postgres.DataSource, _time).Claim(10, TimeSpan.FromMinutes(5), default);
-        claimed.Single().ResponseHeaders.IsEmpty.Should().BeTrue();
+        (await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "SkipReason" FROM "DiscoveredUrls" """)).Should().Be("noindex");
+        (await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "Pages" """)).Should().Be(0);
     }
 
     [Fact]
-    public async Task CompleteOfADisabledUrlWithoutFetchStoresReasonAndNoNextCrawl()
+    public async Task CompleteQueuesTheLinksOnAllowedHostsUpToTheLimitOfTheJob()
+    {
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, maxUrls: 3);
+        await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
+        var url = (await Frontier().Claim(1, Lease, Hold, default)).Single();
+        var links = LinkTargets
+            .Select(link => new NewUrl(job, link, link, new Uri(link).Authority, 1))
+            .ToArray();
+
+        await Frontier().Complete(url, new Succeeded().ToUpdate(url, TestData.Now), Page(links), default);
+
+        var urls = await PostgresTestData.Rows<string>(postgres.DataSource, """SELECT "NormalizedUrl" FROM "DiscoveredUrls" ORDER BY "Id" """);
+        urls.Should().Equal("https://a.example/", "https://a.example/1", "https://a.example/2");
+    }
+
+    [Fact]
+    public async Task CompleteOfADisabledUrlWithoutPageStoresReasonAndNoNextCrawl()
     {
         var url = await ClaimOne("https://a.example/");
 
@@ -194,21 +195,16 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CompleteOfABlockedUrlDisablesItRecordsStatusZeroAndNeverClaimsItAgain()
+    public async Task CompleteOfABlockedUrlDisablesItAndNeverClaimsItAgain()
     {
         var url = await ClaimOne("https://a.example/");
-        var fetch = new FetchRecord { FetchedAt = TestData.Now, StatusCode = 0, ResponseTimeMs = 0, FinalUrl = url.Url };
 
-        await Frontier().Complete(url, new Blocked().ToUpdate(url, TestData.Now), fetch, default);
+        await Frontier().Complete(url, new Blocked().ToUpdate(url, TestData.Now), null, default);
         _time.Advance(TimeSpan.FromDays(30));
 
         var row = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "DiscoveredUrls" WHERE "Id" = @id""", new { id = url.Id });
         ((string)row.Status).Should().Be("Disabled");
         ((string)row.FailReason).Should().Be("blocked-address");
-        ((object?)row.NextCrawlAt).Should().BeNull();
-        var fetchStatus = await PostgresTestData.Scalar<int>(
-            postgres.DataSource, """SELECT "StatusCode" FROM "UrlFetches" WHERE "DiscoveredUrlId" = @id""", new { id = url.Id });
-        fetchStatus.Should().Be(0);
         (await Frontier().Claim(10, Lease, Hold, default)).Should().BeEmpty();
     }
 
@@ -216,9 +212,8 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task CompleteOfARedirectAddsTheTargetAtTheSameDepthWithItsHostRow()
     {
         var url = await ClaimOne("https://a.example/old", depth: 1);
-        var update = new Redirected("/new").ToUpdate(url, TestData.Now);
 
-        await Frontier().Complete(url, update, Fetch(), default);
+        await Frontier().Complete(url, new Redirected("/new").ToUpdate(url, TestData.Now), null, default);
 
         var target = await PostgresTestData.Row(
             postgres.DataSource, """SELECT * FROM "DiscoveredUrls" WHERE "NormalizedUrl" = 'https://a.example/new'""");
@@ -231,79 +226,25 @@ public class PostgresUrlFrontierTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task CompleteOfAnOffSiteRedirectDoesNotAddTheTarget()
     {
         var url = await ClaimOne("https://a.example/old");
-        var update = new Redirected("https://elsewhere.example/").ToUpdate(url, TestData.Now);
 
-        await Frontier().Complete(url, update, Fetch(), default);
+        await Frontier().Complete(url, new Redirected("https://elsewhere.example/").ToUpdate(url, TestData.Now), null, default);
 
-        var count = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "DiscoveredUrls" """);
-        count.Should().Be(1);
+        (await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "DiscoveredUrls" """)).Should().Be(1);
     }
 
     [Fact]
-    public async Task AddSeedsInsertsSeedsAndHostsAndIgnoresDuplicates()
+    public async Task ASeedThatRedirectsToItsWwwVariantAllowsThatHost()
     {
-        var job = await PostgresTestData.InsertJob(postgres.DataSource, status: "Pending");
-        var seeds = new[] { new NewUrl(job, "https://a.example/", "https://a.example/", "a.example", 0) };
+        var settings = new CrawlSettings { RedirectScope = RedirectScope.WwwVariant };
+        var job = await PostgresTestData.InsertJob(postgres.DataSource, settings: settings);
+        var seed = await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
+        await PostgresTestData.SetSeed(postgres.DataSource, seed);
+        var url = (await Frontier().Claim(1, Lease, Hold, default)).Single();
 
-        await Frontier().AddSeeds(job, seeds, default);
-        await Frontier().AddSeeds(job, seeds, default);
+        await Frontier().Complete(url, new Redirected("https://www.a.example/").ToUpdate(url, TestData.Now), null, default);
 
-        var urls = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "DiscoveredUrls" """);
-        var hosts = await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "Hosts" """);
-        (urls, hosts).Should().Be((1L, 1L));
-    }
-
-    [Fact]
-    public async Task AddSeedsStopsAtTheMaximumNumberOfUrlsOfTheJob()
-    {
-        var job = await PostgresTestData.InsertJob(postgres.DataSource, maxUrls: 2);
-        var seeds = Enumerable.Range(0, 5)
-            .Select(i => new NewUrl(job, $"https://a.example/{i}", $"https://a.example/{i}", "a.example", 0))
-            .ToList();
-
-        await Frontier().AddSeeds(job, seeds, default);
-
-        var urls = await PostgresTestData.Rows<string>(
-            postgres.DataSource, """SELECT "NormalizedUrl" FROM "DiscoveredUrls" ORDER BY "Id" """);
-        urls.Should().Equal("https://a.example/0", "https://a.example/1");
-    }
-
-    [Fact]
-    public async Task RequeueRefetchesSkippedStoredTypesAndReparsesStoredPagesSoTheJobIsNotDone()
-    {
-        var job = await PostgresTestData.InsertJob(postgres.DataSource);
-        var markdown = await UrlWithLastFetch(job, "https://a.example/docs", "text/markdown; charset=utf-8", objectName: null, parsed: false);
-        var html = await UrlWithLastFetch(job, "https://a.example/", "text/html", objectName: "obj", parsed: true);
-        var pdf = await UrlWithLastFetch(job, "https://a.example/a.pdf", "application/pdf", objectName: null, parsed: false);
-        _time.Advance(TimeSpan.FromHours(1));
-
-        var work = await Frontier().RequeueForReprocess(job, StoredMediaTypes.All, default);
-
-        work.Should().Be(new RequeuedWork(1, 1));
-        var refetched = await UrlState(markdown);
-        ((DateTimeOffset)refetched.NextCrawlAt).Should().Be(_time.GetUtcNow());
-        ((object?)refetched.LastCrawlAt).Should().BeNull();
-        ((object?)(await UrlState(pdf)).LastCrawlAt).Should().NotBeNull();
-        (await PostgresTestData.Scalar<int>(postgres.DataSource,
-            """SELECT count(*) FROM "UrlFetches" WHERE "DiscoveredUrlId" = @html AND "ParsedAt" IS NULL""", new { html })).Should().Be(1);
-        (await new PostgresCrawlJobRepository(postgres.DataSource).CompleteFinishedJobs(_time.GetUtcNow(), default)).Should().BeEmpty();
-    }
-
-    private Task<dynamic> UrlState(int urlId) =>
-        PostgresTestData.Row(postgres.DataSource, """SELECT "NextCrawlAt", "LastCrawlAt" FROM "DiscoveredUrls" WHERE "Id" = @urlId""", new { urlId });
-
-    private async Task<int> UrlWithLastFetch(int job, string url, string contentType, string? objectName, bool parsed)
-    {
-        var urlId = await PostgresTestData.InsertUrl(postgres.DataSource, job, url, nextCrawlAt: TestData.Now.AddDays(1));
-        await PostgresTestData.Scalar<int>(
-            postgres.DataSource,
-            """
-            WITH f AS (
-                INSERT INTO "UrlFetches" ("DiscoveredUrlId", "FetchedAt", "StatusCode", "ContentType", "ContentLength", "ObjectName", "ParsedAt")
-                VALUES (@urlId, @now, 200, @contentType, 10, @objectName, CASE WHEN @parsed THEN @now END) RETURNING "Id")
-            UPDATE "DiscoveredUrls" SET "LastFetchId" = (SELECT "Id" FROM f), "LastCrawlAt" = @now WHERE "Id" = @urlId RETURNING "Id"
-            """,
-            new { urlId, now = TestData.Now, contentType, objectName, parsed });
-        return urlId;
+        var allowed = await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "AllowedHosts" FROM "CrawlJobs" """);
+        allowed.Should().Contain("www.a.example");
+        (await PostgresTestData.Scalar<long>(postgres.DataSource, """SELECT count(*) FROM "DiscoveredUrls" WHERE "Host" = 'www.a.example'""")).Should().Be(1);
     }
 }

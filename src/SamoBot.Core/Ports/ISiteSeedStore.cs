@@ -4,5 +4,9 @@ namespace SamoBot.Core.Ports;
 
 public interface ISiteSeedStore
 {
-    Task<IReadOnlyList<SiteSeeded>> SeedReady(int maxAttempts, CancellationToken ct);
+    Task<CrawlJob?> ClaimSeeding(TimeSpan lease, CancellationToken ct);
+
+    Task<TimeSpan> ReserveFetchSlot(string host, CancellationToken ct);
+
+    Task<bool> FinishSeeding(CrawlJob job, IReadOnlyList<NewUrl> urls, CancellationToken ct);
 }

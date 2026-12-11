@@ -21,12 +21,10 @@ public static class TestDirectives
 
     public static FetchToParse Fetch(string url = "https://a.example/x", ResponseHeaders? headers = null, int depth = 0) => new()
     {
-        FetchId = 1,
         UrlId = 2,
         CrawlJobId = 7,
         Url = url,
         Depth = depth,
-        ObjectName = "page-1",
         AllowedHosts = [new Uri(url).Authority],
         ResponseHeaders = headers ?? ResponseHeaders.None
     };

@@ -1,7 +1,5 @@
-using System.Text.Json;
 using Dapper;
 using Npgsql;
-using SamoBot.Core.Common;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
 
@@ -9,103 +7,120 @@ namespace SamoBot.Adapters.Postgres;
 
 public sealed class PostgresCrawlJobRepository(NpgsqlDataSource dataSource) : ICrawlJobRepository
 {
-    private const string Columns = $"""
-        j."Id", j."OwnerUserId", j."SeedUrls", j."AllowedHosts", j."UseJsRendering", j."Mode", j."Settings", j."Token",
-        {SeedSql.SeededAt} AS "SitemapSeededAt", {SeedSql.UrlCount} AS "SitemapUrlCount",
-        j."CreatedAt", j."Status", j."UpdatedAt", j."StartedAt", j."CompletedAt"
-        """;
+    private const string ByTokenSql = $"""SELECT {CrawlJobSql.Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."Token" = @Token""";
 
-    private const string GetSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @Id""";
-
-    private const string GetByTokenSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."Token" = @Token""";
-
-    private const string ListSql = $"""SELECT {Columns} FROM "{TableNames.CrawlJobs}" j ORDER BY j."Id" DESC LIMIT @Limit""";
+    private const string ByKeySql = $"""SELECT {CrawlJobSql.Columns} FROM "{TableNames.CrawlJobs}" j WHERE j."IdempotencyKey" = @Key""";
 
     private const string InsertSql = $"""
         INSERT INTO "{TableNames.CrawlJobs}"
-            ("OwnerUserId", "Status", "SeedUrls", "AllowedHosts", "UseJsRendering", "Mode", "Settings", "Token", "CreatedAt", "UpdatedAt")
+            ("Token", "Owner", "ConversationId", "IdempotencyKey", "RequestHash", "Url", "Scope", "MaxPages", "MaxDepth",
+             "Settings", "AllowedHosts", "Status", "CreatedAt", "UpdatedAt", "StartedAt", "ExpiresAt")
         VALUES
-            (@OwnerUserId, @Status, @SeedUrls, @AllowedHosts, @UseJsRendering, @Mode, @Settings::jsonb, @Token, @CreatedAt, @UpdatedAt)
+            (@Token, @Owner, @ConversationId, @IdempotencyKey, @RequestHash, @Url, @Scope, @MaxPages, @MaxDepth,
+             @Settings::jsonb, @AllowedHosts, @Status, @CreatedAt, @UpdatedAt, @StartedAt, @ExpiresAt)
+        ON CONFLICT ("IdempotencyKey") DO NOTHING
         RETURNING "Id"
         """;
 
-    private const string SaveSql = $"""
-        UPDATE "{TableNames.CrawlJobs}"
-        SET "Status" = @Status, "UpdatedAt" = @UpdatedAt, "StartedAt" = @StartedAt, "CompletedAt" = @CompletedAt
-        WHERE "Id" = @Id
+    private const string RetireSql = $"""UPDATE "{TableNames.CrawlJobs}" SET "IdempotencyKey" = NULL WHERE "Id" = @Id""";
+
+    private const string CountActiveSql = $"""
+        SELECT count(*)::int FROM "{TableNames.CrawlJobs}" WHERE "Owner" = @Owner AND "Status" IN ('Seeding', 'Running')
         """;
 
-    private const string CompleteSql = $"""
+    private const string CancelSql = $"""
+        UPDATE "{TableNames.CrawlJobs}" SET "Status" = 'Cancelled', "CompletedAt" = @CompletedAt, "UpdatedAt" = @UpdatedAt
+        WHERE "Id" = @Id AND "Status" IN ('Seeding', 'Running')
+        """;
+
+    private const string FinishSql = $"""
+        WITH done AS (
+            SELECT j."Id", NOT EXISTS (SELECT 1 FROM "{TableNames.Pages}" p WHERE p."CrawlJobId" = j."Id") AS empty
+            FROM "{TableNames.CrawlJobs}" j
+            WHERE j."Status" = 'Running'
+              AND NOT EXISTS (SELECT 1 FROM "{TableNames.DiscoveredUrls}" u
+                              WHERE u."CrawlJobId" = j."Id" AND u."Status" IN ('Idle', 'InFlight'))
+            FOR UPDATE OF j SKIP LOCKED
+        )
         UPDATE "{TableNames.CrawlJobs}" j
-        SET "Status" = 'Completed', "CompletedAt" = @Now, "UpdatedAt" = @Now
-        WHERE j."Status" = 'Running'
-          AND (NOT {JobSettingsSql.SeedFromSitemap} OR {SeedSql.AllowedHostsSeeded})
-          AND NOT EXISTS (
-              SELECT 1 FROM "{TableNames.DiscoveredUrls}" u
-              WHERE u."CrawlJobId" = j."Id"
-                AND (u."Status" = 'InFlight'
-                     OR (u."Status" = 'Idle' AND (u."LastCrawlAt" IS NULL OR u."FailCount" > 0))))
-          AND NOT EXISTS (
-              SELECT 1 FROM "{TableNames.UrlFetches}" f
-              JOIN "{TableNames.DiscoveredUrls}" u ON u."Id" = f."DiscoveredUrlId"
-              WHERE u."CrawlJobId" = j."Id" AND f."ParsedAt" IS NULL AND f."ObjectName" IS NOT NULL)
-        RETURNING j."Id"
+        SET "Status" = CASE WHEN d.empty THEN 'Failed' ELSE 'Completed' END, "CompletedAt" = @Now, "UpdatedAt" = @Now
+        FROM done d WHERE j."Id" = d."Id"
+        """;
+
+    private const string DeleteExpiredSql = $"""
+        DELETE FROM "{TableNames.CrawlJobs}" WHERE "Id" IN (
+            SELECT "Id" FROM "{TableNames.CrawlJobs}" WHERE "ExpiresAt" < @Now ORDER BY "Id" LIMIT @BatchSize FOR UPDATE SKIP LOCKED)
         """;
 
     static PostgresCrawlJobRepository() => DapperTypeHandlers.Register();
 
-    public async Task<CrawlJob?> Find(int id, CancellationToken ct)
+    public Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct) => Single(ByTokenSql, new { Token = token }, ct);
+
+    public Task<CrawlJob?> FindByKey(string idempotencyKey, CancellationToken ct) => Single(ByKeySql, new { Key = idempotencyKey }, ct);
+
+    public async Task<CrawlJob> InsertOrGet(CrawlJob job, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(GetSql, new { Id = id }, cancellationToken: ct));
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        var id = await connection.ExecuteScalarAsync<int?>(new CommandDefinition(InsertSql, Parameters(job), transaction, cancellationToken: ct));
+        if (id is null)
+        {
+            await transaction.RollbackAsync(ct);
+            return await FindByKey(job.IdempotencyKey, ct)
+                ?? throw new InvalidOperationException("A crawl job holds the idempotency key but could not be read.");
+        }
+
+        var seed = job.Seed() with { CrawlJobId = id.Value };
+        await NewUrlInserter.Insert(connection, transaction, id.Value, [seed], job.CreatedAt, ct);
+        await transaction.CommitAsync(ct);
+        return await FindByToken(job.Token, ct) ?? throw new InvalidOperationException("The new crawl job could not be read.");
     }
 
-    public async Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct)
+    public Task Retire(int jobId, CancellationToken ct) => Execute(RetireSql, new { Id = jobId }, ct);
+
+    public async Task<int> CountActive(string owner, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(GetByTokenSql, new { Token = token }, cancellationToken: ct));
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(CountActiveSql, new { Owner = owner }, cancellationToken: ct));
     }
 
-    public async Task<IReadOnlyList<CrawlJob>> ListRecent(int limit, CancellationToken ct)
+    public async Task<bool> Cancel(CrawlJob job, CancellationToken ct) =>
+        await Execute(CancelSql, new { job.Id, job.CompletedAt, job.UpdatedAt }, ct) > 0;
+
+    public Task<int> FinishJobs(DateTimeOffset now, CancellationToken ct) => Execute(FinishSql, new { Now = now }, ct);
+
+    public Task<int> DeleteExpired(DateTimeOffset now, int batchSize, CancellationToken ct) =>
+        Execute(DeleteExpiredSql, new { Now = now, BatchSize = batchSize }, ct);
+
+    private async Task<CrawlJob?> Single(string sql, object parameters, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        var jobs = await connection.QueryAsync<CrawlJob>(new CommandDefinition(ListSql, new { Limit = limit }, cancellationToken: ct));
-        return jobs.ToList();
+        return await connection.QuerySingleOrDefaultAsync<CrawlJob>(new CommandDefinition(sql, parameters, cancellationToken: ct));
     }
 
-    public async Task<int> Insert(CrawlJob job, CancellationToken ct)
+    private async Task<int> Execute(string sql, object parameters, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
-        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(InsertSql, Parameters(job), cancellationToken: ct));
-    }
-
-    public async Task Save(CrawlJob job, CancellationToken ct)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition(SaveSql, Parameters(job), cancellationToken: ct));
-    }
-
-    public async Task<IReadOnlyList<int>> CompleteFinishedJobs(DateTimeOffset now, CancellationToken ct)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        var ids = await connection.QueryAsync<int>(new CommandDefinition(CompleteSql, new { Now = now }, cancellationToken: ct));
-        return ids.ToList();
+        return await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: ct));
     }
 
     private static object Parameters(CrawlJob job) => new
     {
-        job.Id,
-        job.OwnerUserId,
-        Status = job.Status.ToString(),
-        SeedUrls = JsonSerializer.Serialize(job.SeedUrls, JsonDefaults.Options),
-        AllowedHosts = JsonSerializer.Serialize(job.AllowedHosts, JsonDefaults.Options),
-        job.UseJsRendering,
-        job.Mode,
-        Settings = JsonSerializer.Serialize(job.Settings, JsonDefaults.Options),
         job.Token,
+        job.Owner,
+        job.ConversationId,
+        job.IdempotencyKey,
+        job.RequestHash,
+        job.Url,
+        Scope = job.Scope.Name(),
+        job.MaxPages,
+        job.MaxDepth,
+        job.Settings,
+        job.AllowedHosts,
+        Status = job.Status.ToString(),
         job.CreatedAt,
         job.UpdatedAt,
         job.StartedAt,
-        job.CompletedAt
+        job.ExpiresAt
     };
 }

@@ -27,7 +27,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .ConfigureRunner(runner => runner
                 .AddPostgres()
                 .WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(RedesignFrontier).Assembly).For.Migrations())
+                .ScanIn(typeof(Baseline).Assembly).For.Migrations())
             .BuildServiceProvider();
         provider.GetRequiredService<IMigrationRunner>().MigrateUp();
 
@@ -53,7 +53,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task Reset()
     {
         await using var command = DataSource.CreateCommand(
-            """TRUNCATE "CrawlJobs", "DiscoveredUrls", "UrlFetches", "ParsedDocuments", "Hosts", "RobotsTxt", "CrawlJobEvents", "SitemapRequests", "SitemapFiles", "SitemapUrls" RESTART IDENTITY CASCADE""");
+            """TRUNCATE "CrawlJobs", "DiscoveredUrls", "Pages", "Hosts", "RobotsTxt" RESTART IDENTITY CASCADE""");
         await command.ExecuteNonQueryAsync();
     }
 }

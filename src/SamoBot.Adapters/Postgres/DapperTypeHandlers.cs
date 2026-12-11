@@ -2,7 +2,6 @@ using System.Data;
 using System.Text.Json;
 using Dapper;
 using SamoBot.Core.Common;
-using SamoBot.Core.Directives;
 using SamoBot.Core.Domain;
 
 namespace SamoBot.Adapters.Postgres;
@@ -22,8 +21,6 @@ internal static class DapperTypeHandlers
             }
 
             SqlMapper.AddTypeHandler(new JsonStringListHandler());
-            SqlMapper.AddTypeHandler(new ResponseHeadersHandler());
-            SqlMapper.AddTypeHandler(new PagePolicyHandler());
             SqlMapper.AddTypeHandler(new CrawlSettingsHandler());
             _registered = true;
         }
@@ -38,14 +35,6 @@ internal static class DapperTypeHandlers
             JsonSerializer.Deserialize<List<string>>(value.ToString() ?? "[]", JsonDefaults.Options) ?? [];
     }
 
-    private sealed class ResponseHeadersHandler : SqlMapper.TypeHandler<ResponseHeaders>
-    {
-        public override void SetValue(IDbDataParameter parameter, ResponseHeaders? value) =>
-            parameter.Value = (object?)ResponseHeadersJson.Write(value) ?? DBNull.Value;
-
-        public override ResponseHeaders Parse(object value) => ResponseHeadersJson.Read(value.ToString());
-    }
-
     private sealed class CrawlSettingsHandler : SqlMapper.TypeHandler<CrawlSettings>
     {
         public override void SetValue(IDbDataParameter parameter, CrawlSettings? value) =>
@@ -53,13 +42,5 @@ internal static class DapperTypeHandlers
 
         public override CrawlSettings Parse(object value) =>
             JsonSerializer.Deserialize<CrawlSettings>(value.ToString() ?? "{}", JsonDefaults.Options) ?? new CrawlSettings();
-    }
-
-    private sealed class PagePolicyHandler : SqlMapper.TypeHandler<PagePolicy>
-    {
-        public override void SetValue(IDbDataParameter parameter, PagePolicy? value) =>
-            parameter.Value = JsonSerializer.Serialize(value ?? PagePolicy.Default, JsonDefaults.Options);
-
-        public override PagePolicy Parse(object value) => PagePolicyJson.Read((string)value);
     }
 }

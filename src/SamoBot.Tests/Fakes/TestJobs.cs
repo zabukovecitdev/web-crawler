@@ -1,47 +1,27 @@
 using SamoBot.Core.Domain;
+using SamoBot.Core.Jobs;
 
 namespace SamoBot.Tests.Fakes;
 
 public static class TestJobs
 {
-    public static CrawlJob From(CrawlSettings settings, CrawlJobStatus status = CrawlJobStatus.Pending, string mode = CrawlPresetOptions.Custom, int? sitemapUrls = null)
+    public static readonly CrawlLimits Limits = new();
+
+    public static CrawlRequestSpec Spec(string url = "https://a.example/", string scope = "page", string conversation = "conv-1", int? maxPages = null)
     {
-        var job = new CrawlJob
-        {
-            Id = 5,
-            Token = Guid.NewGuid(),
-            Mode = mode,
-            SeedUrls = ["https://a.example/"],
-            AllowedHosts = ["a.example"],
-            Settings = settings,
-            CreatedAt = TestData.Now,
-            SitemapSeededAt = sitemapUrls is null ? null : TestData.Now,
-            SitemapUrlCount = sitemapUrls
-        };
-        Move(job, status);
-        return job;
+        var (spec, errors) = CrawlRequestValidator.Validate(new CrawlRequest(conversation, url, scope, maxPages, null), Limits);
+        return spec ?? throw new InvalidOperationException(string.Join(", ", errors.Values));
     }
 
-    private static void Move(CrawlJob job, CrawlJobStatus status)
+    public static CrawlJob Page(string url = "https://a.example/", string conversation = "conv-1") =>
+        CrawlJob.Create(Spec(url, "page", conversation), "owner", TestData.Now, Limits.Retention);
+
+    public static CrawlJob Site(string url = "https://a.example/", int maxPages = 10) =>
+        CrawlJob.Create(Spec(url, "site", maxPages: maxPages), "owner", TestData.Now, Limits.Retention);
+
+    public static CrawlJob WithStatus(CrawlJob job, CrawlJobStatus status)
     {
-        switch (status)
-        {
-            case CrawlJobStatus.Draft:
-                typeof(CrawlJob).GetProperty(nameof(CrawlJob.Status))!.SetValue(job, CrawlJobStatus.Draft);
-                break;
-            case CrawlJobStatus.Running:
-                job.Start(TestData.Now);
-                break;
-            case CrawlJobStatus.Paused:
-                job.Start(TestData.Now);
-                job.Pause(TestData.Now);
-                break;
-            case CrawlJobStatus.Completed:
-                job.Complete(TestData.Now);
-                break;
-            case CrawlJobStatus.Cancelled:
-                job.Cancel(TestData.Now);
-                break;
-        }
+        typeof(CrawlJob).GetProperty(nameof(CrawlJob.Status))!.SetValue(job, status);
+        return job;
     }
 }

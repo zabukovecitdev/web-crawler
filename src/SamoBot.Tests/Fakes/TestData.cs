@@ -8,8 +8,7 @@ public static class TestData
 
     public static ClaimedUrl Url(
         string url = "https://a.example/x",
-        int failCount = 0,
-        bool useJsRendering = false)
+        int failCount = 0)
     {
         var uri = new Uri(url);
         return new ClaimedUrl
@@ -21,7 +20,7 @@ public static class TestData
             NormalizedUrl = url,
             Depth = 0,
             FailCount = failCount,
-            UseJsRendering = useJsRendering
+            AllowedHosts = [uri.Authority]
         };
     }
 

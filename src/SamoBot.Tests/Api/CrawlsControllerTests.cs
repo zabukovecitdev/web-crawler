@@ -1,154 +1,166 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Time.Testing;
-using SamoBot.Api.Contracts;
 using SamoBot.Api.Controllers;
 using SamoBot.Core.Domain;
-using SamoBot.Core.Jobs;
 using SamoBot.Tests.Fakes;
 
 namespace SamoBot.Tests.Api;
 
 public class CrawlsControllerTests
 {
-    private const string StatusPath = "/CrawlStatus/Get/";
+    private static object Body(string scope = "page") => new { conversationId = "conv-1", url = "https://a.example/", scope };
 
-    private readonly FakeCrawlJobRepository _jobs = new();
-    private readonly FakeUrlFrontier _frontier = new();
-    private readonly CrawlsController _controller;
-
-    public CrawlsControllerTests()
-    {
-        var limits = new CrawlLimits { MaxUrlsPerJob = 777 };
-        var service = new CrawlJobService(_jobs, _frontier, new FakeEventPublisher(), new FakeTimeProvider(TestData.Now), limits);
-        _controller = new CrawlsController(service, TestPresets.Fresh(), limits);
-        Wire(_controller);
-    }
-
-    private static void Wire(ControllerBase controller)
-    {
-        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
-        controller.Url = new FakeUrlHelper(controller.ControllerContext);
-    }
-
-    private static CreateCrawlRequest Request(string mode, string url = "https://a.example/", int? linkLimit = null, int? maxDepth = null) =>
-        new() { Mode = mode, Url = url, LinkLimit = linkLimit, MaxDepth = maxDepth };
-
-    private static ValidationProblemDetails Problem(IActionResult result) =>
-        result.Should().BeOfType<BadRequestObjectResult>().Which.Value.Should().BeOfType<ValidationProblemDetails>().Subject;
+    private static async Task<JsonElement> Json(HttpResponseMessage response) =>
+        JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
 
     [Fact]
-    public async Task CreateOfASiteCrawlReportsItAsDiscoveringUntilItsSitemapsAreSeeded()
+    public async Task PostStartsACrawlAndPointsAtIt()
     {
-        var result = await _controller.Create(Request("site"));
+        await using var host = await CrawlApiHost.StartAsync();
 
-        var body = result.Should().BeOfType<AcceptedAtActionResult>().Which.Value.Should().BeOfType<CrawlStartedDto>().Subject;
-        (body.Mode, body.Status).Should().Be(("site", "discovering"));
+        var response = await host.Client.PostAsJsonAsync("/v1/crawls", Body());
+
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        var json = await Json(response);
+        var id = json.GetProperty("id").GetGuid();
+        response.Headers.Location!.ToString().Should().Be($"/v1/crawls/{id}");
+        json.GetProperty("status").GetString().Should().Be("running");
+        json.GetProperty("done").GetBoolean().Should().BeFalse();
+        json.GetProperty("scope").GetString().Should().Be("page");
+        json.GetProperty("links").GetProperty("content").GetString().Should().Be($"/v1/crawls/{id}/content");
+        json.GetProperty("progress").GetProperty("excludedBy").ValueKind.Should().Be(JsonValueKind.Object);
     }
 
     [Fact]
-    public async Task CreateReturns202WithTheTokenAndTheLocationOfTheStatusAction()
+    public async Task PostAgainReplaysTheCrawl()
     {
-        var result = await _controller.Create(Request("page"));
+        await using var host = await CrawlApiHost.StartAsync();
+        var first = await Json(await host.Client.PostAsJsonAsync("/v1/crawls", Body()));
 
-        var accepted = result.Should().BeOfType<AcceptedAtActionResult>().Subject;
-        var body = accepted.Value.Should().BeOfType<CrawlStartedDto>().Subject;
-        (body.Mode, body.Status).Should().Be(("page", "running"));
-        body.Token.Should().NotBeEmpty();
-        body.StatusUrl.Should().Be($"{StatusPath}{body.Token}");
-        (accepted.ActionName, accepted.ControllerName).Should().Be(("Get", "CrawlStatus"));
-        _frontier.AddedSeeds.Should().NotBeEmpty();
-    }
+        var response = await host.Client.PostAsJsonAsync("/v1/crawls", Body());
 
-    [Theory]
-    [InlineData("page", null, 777, false)]
-    [InlineData("site", null, 777, false)]
-    [InlineData("spider", null, 500, true)]
-    [InlineData("spider", 20, 20, true)]
-    [InlineData("spider", 5_000, 777, true)]
-    public async Task CreateStoresTheSettingsOfThePresetAndCapsTheUrlLimit(string mode, int? linkLimit, int maxUrls, bool external)
-    {
-        await _controller.Create(Request(mode, linkLimit: linkLimit));
-
-        var job = _jobs.Saved.Should().ContainSingle().Subject;
-        (job.Mode, job.Settings.MaxUrls, job.Settings.FollowExternalLinks).Should().Be((mode, maxUrls, external));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.GetValues(CrawlsController.ReplayedHeader).Should().Equal("true");
+        (await Json(response)).GetProperty("id").GetGuid().Should().Be(first.GetProperty("id").GetGuid());
     }
 
     [Fact]
-    public async Task CreateOfASpiderCrawlStoresTheFollowExternalLinksOverride()
+    public async Task PostWithOtherOptionsIs422WithTheExistingCrawl()
     {
-        await _controller.Create(Request("spider") with { FollowExternalLinks = false });
+        await using var host = await CrawlApiHost.StartAsync();
+        var first = await Json(await host.Client.PostAsJsonAsync("/v1/crawls", Body()));
 
-        _jobs.Saved.Should().ContainSingle().Which.Settings.FollowExternalLinks.Should().BeFalse();
+        var response = await host.Client.PostAsJsonAsync("/v1/crawls", Body("site"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var json = await Json(response);
+        json.GetProperty("crawl").GetProperty("id").GetGuid().Should().Be(first.GetProperty("id").GetGuid());
     }
 
     [Fact]
-    public async Task CreateReturns400ForAFollowExternalLinksOverrideOfAModeThatLocksIt()
+    public async Task PostOfAnInvalidRequestIs400WithTheFieldErrors()
     {
-        var result = await _controller.Create(Request("site") with { FollowExternalLinks = true });
+        await using var host = await CrawlApiHost.StartAsync();
 
-        Problem(result).Errors.Keys.Should().Equal("followExternalLinks");
+        var response = await host.Client.PostAsJsonAsync("/v1/crawls", new { url = "ftp://x" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var errors = (await Json(response)).GetProperty("errors");
+        errors.TryGetProperty("conversationId", out _).Should().BeTrue();
+        errors.TryGetProperty("url", out _).Should().BeTrue();
     }
 
     [Fact]
-    public async Task CreateOfAWholeSiteWithADepthStoresBothTheSitemapSeedingAndTheDepth()
+    public async Task PostWithTooManyActiveCrawlsIs429()
     {
-        await _controller.Create(Request("site", maxDepth: 2));
+        await using var host = await CrawlApiHost.StartAsync();
+        host.Jobs.ActiveCount = 99;
 
-        var job = _jobs.Saved.Should().ContainSingle().Subject;
-        (job.Mode, job.Settings.MaxDepth, job.Settings.SeedFromSitemap).Should().Be(("site", 2, true));
-    }
-
-    [Theory]
-    [InlineData("page", "http://localhost/", "url")]
-    [InlineData("page", "", "url")]
-    [InlineData("crawl", "https://a.example/", "mode")]
-    public async Task CreateReturns400ForAnInvalidUrlOrMode(string mode, string url, string field)
-    {
-        var result = await _controller.Create(Request(mode, url));
-
-        Problem(result).Errors.Keys.Should().Equal(field);
-    }
-
-    [Theory]
-    [InlineData("site", 0)]
-    [InlineData("spider", 10_001)]
-    public async Task CreateReturns400ForALimitThatDoesNotFit(string mode, int linkLimit)
-    {
-        var result = await _controller.Create(Request(mode, linkLimit: linkLimit));
-
-        Problem(result).Errors.Keys.Should().Equal("linkLimit");
-        _frontier.AddedSeeds.Should().BeEmpty();
+        (await host.Client.PostAsJsonAsync("/v1/crawls", Body())).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]
-    public async Task CreateReturnsEveryProblemOfTheRequestInOneAnswer()
+    public async Task EveryEndpointNeedsTheKey()
     {
-        var result = await _controller.Create(Request("page", "http://localhost/", linkLimit: 5, maxDepth: 99));
+        await using var host = await CrawlApiHost.StartAsync();
+        host.Client.DefaultRequestHeaders.Remove("X-Api-Key");
 
-        Problem(result).Errors.Keys.Should().BeEquivalentTo("url", "linkLimit", "maxDepth");
+        (await host.Client.PostAsJsonAsync("/v1/crawls", Body())).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await host.Client.GetAsync($"/v1/crawls/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task CreateReturns400ForAnOverrideOfALockedSettingAndNamesTheField()
+    public async Task GetOfARunningCrawlAsksTheClientToComeBack()
     {
-        var result = await _controller.Create(Request("page", linkLimit: 5));
+        await using var host = await CrawlApiHost.StartAsync();
+        var job = host.Jobs.Add(TestJobs.Page());
 
-        var errors = Problem(result).Errors;
-        errors.Keys.Should().Equal("linkLimit");
-        errors["linkLimit"].Should().ContainSingle().Which.Should().Contain("cannot be changed in the page mode");
-        _jobs.Saved.Should().BeEmpty();
+        var response = await host.Client.GetAsync($"/v1/crawls/{job.Token}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(2));
     }
 
     [Fact]
-    public async Task CreateCancelsTheJobItInsertedWhenStartingFails()
+    public async Task GetOfAFailedCrawlHasTheReasonAndNoRetryAfter()
     {
-        _frontier.AddSeedsFails = true;
+        await using var host = await CrawlApiHost.StartAsync();
+        var job = host.Jobs.Add(TestJobs.WithStatus(TestJobs.Page(), CrawlJobStatus.Failed));
+        host.Results.CurrentProgress = new CrawlProgress { LastReason = "robots" };
 
-        var act = () => _controller.Create(Request("spider"));
+        var response = await host.Client.GetAsync($"/v1/crawls/{job.Token}");
 
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        _jobs.Saved.Should().ContainSingle().Which.Status.Should().Be(CrawlJobStatus.Cancelled);
+        response.Headers.RetryAfter.Should().BeNull();
+        var json = await Json(response);
+        json.GetProperty("done").GetBoolean().Should().BeTrue();
+        json.GetProperty("error").GetString().Should().Contain("robots.txt");
+    }
+
+    [Fact]
+    public async Task UnknownCrawlsAre404()
+    {
+        await using var host = await CrawlApiHost.StartAsync();
+        var id = Guid.NewGuid();
+
+        (await host.Client.GetAsync($"/v1/crawls/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await host.Client.GetAsync($"/v1/crawls/{id}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await host.Client.DeleteAsync($"/v1/crawls/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ContentReturnsThePagesAndTheCursor()
+    {
+        await using var host = await CrawlApiHost.StartAsync();
+        var job = host.Jobs.Add(TestJobs.WithStatus(TestJobs.Page(), CrawlJobStatus.Completed));
+        host.Results.Stored.AddRange([FakeCrawlResults.Page(1, "# One"), FakeCrawlResults.Page(2, "# Two")]);
+
+        var first = await Json(await host.Client.GetAsync($"/v1/crawls/{job.Token}/content?limit=1"));
+        var cursor = first.GetProperty("nextCursor").GetString();
+        var second = await Json(await host.Client.GetAsync($"/v1/crawls/{job.Token}/content?limit=1&cursor={cursor}"));
+
+        first.GetProperty("items")[0].GetProperty("markdown").GetString().Should().Be("# One");
+        second.GetProperty("items")[0].GetProperty("markdown").GetString().Should().Be("# Two");
+    }
+
+    [Fact]
+    public async Task ContentWithAForeignCursorIs400()
+    {
+        await using var host = await CrawlApiHost.StartAsync();
+        var job = host.Jobs.Add(TestJobs.Page());
+
+        (await host.Client.GetAsync($"/v1/crawls/{job.Token}/content?cursor=!!")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task DeleteCancelsTheCrawl()
+    {
+        await using var host = await CrawlApiHost.StartAsync();
+        var job = host.Jobs.Add(TestJobs.Page());
+
+        var json = await Json(await host.Client.DeleteAsync($"/v1/crawls/{job.Token}"));
+
+        json.GetProperty("status").GetString().Should().Be("cancelled");
     }
 }

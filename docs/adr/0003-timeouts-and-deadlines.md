@@ -36,11 +36,6 @@ section "Timeouts" of [architecture.md](../architecture.md#timeouts) lists the s
 | `RobotsTimeoutSeconds` | 10 | each robots.txt attempt (https, then http), body included | |
 | `SitemapTimeoutSeconds` | 30 | each sitemap file, body included | |
 
-| Setting (`ChromeRendering:`) | Default | Covers |
-|---|---|---|
-| `DefaultTimeoutMs` | 30000 | the navigation of a page, and the default of every other browser call |
-| `TotalTimeoutMs` | 45000 | one cap around the whole render: connect, navigation and reading the page |
-
 ## Consequences
 
 A new fetch path must create a `RequestDeadline` and must treat a timeout as status 0, not as an exception.

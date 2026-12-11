@@ -1,7 +1,6 @@
 using System.Net;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
-using SamoBot.Adapters.Browser;
 using SamoBot.Adapters.Http;
 using SamoBot.Tests.Fakes;
 
@@ -9,10 +8,9 @@ namespace SamoBot.Tests.Http;
 
 public class HttpFetcherTests
 {
-    private static HttpFetcher Fetcher(Func<HttpRequestMessage, HttpResponseMessage> respond, bool chromeEnabled = false) =>
+    private static HttpFetcher Fetcher(Func<HttpRequestMessage, HttpResponseMessage> respond) =>
         new(
             new HttpClient(new StubHttpHandler(respond)),
-            Options.Create(new ChromeRenderingOptions { Enabled = chromeEnabled, CdpEndpoint = chromeEnabled ? "http://chrome:9222" : null }),
             Options.Create(new CrawlerNetworkOptions()),
             TestDirectives.Headers,
             TimeProvider.System);
@@ -121,22 +119,9 @@ public class HttpFetcherTests
         await act.Should().ThrowAsync<TaskCanceledException>();
     }
 
-    [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, true, false)]
-    public void SupportsUsesTheBrowserOnlyForJsUrlsWhenRenderingIsEnabled(bool useJs, bool chromeEnabled, bool expected)
-    {
-        var fetcher = Fetcher(_ => Html(HttpStatusCode.OK), chromeEnabled);
-
-        fetcher.Supports(TestData.Url(useJsRendering: useJs)).Should().Be(expected);
-    }
-
     private static HttpFetcher FetcherAt(DateTimeOffset now, Func<HttpRequestMessage, HttpResponseMessage> respond) =>
         new(
             new HttpClient(new StubHttpHandler(respond)),
-            Options.Create(new ChromeRenderingOptions()),
             Options.Create(new CrawlerNetworkOptions()),
             TestDirectives.Headers,
             new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now));

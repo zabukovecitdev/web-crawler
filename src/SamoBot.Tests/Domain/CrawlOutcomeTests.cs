@@ -15,16 +15,15 @@ public class CrawlOutcomeTests
         Url = "https://a.example/x",
         NormalizedUrl = "https://a.example/x",
         Depth = 3,
-        FailCount = failCount,
-        UseJsRendering = false
+        FailCount = failCount
     };
 
     [Fact]
-    public void SucceededSetsIdleResetsFailCountAndSchedulesRecrawl()
+    public void SucceededMarksTheUrlDoneAndResetsFailCount()
     {
-        var update = new Succeeded(TimeSpan.FromDays(1)).ToUpdate(Url(), Now);
+        var update = new Succeeded().ToUpdate(Url(), Now);
 
-        update.Should().Be(new UrlUpdate(UrlStatus.Idle, Now.AddDays(1), 0, null, null));
+        update.Should().Be(new UrlUpdate(UrlStatus.Done, null, 0, null, null));
     }
 
     [Fact]

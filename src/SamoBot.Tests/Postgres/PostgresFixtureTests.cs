@@ -7,13 +7,13 @@ namespace SamoBot.Tests.Postgres;
 public class PostgresFixtureTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task MigrationsCreateTheRedesignedSchema()
+    public async Task MigrationsCreateTheCleanContentSchema()
     {
         await using var command = postgres.DataSource.CreateCommand(
-            """SELECT count(*) FROM information_schema.tables WHERE table_name IN ('Hosts', 'DiscoveredUrls') AND table_schema = 'public'""");
+            """SELECT count(*) FROM information_schema.tables WHERE table_name IN ('CrawlJobs', 'DiscoveredUrls', 'Pages', 'Hosts', 'RobotsTxt') AND table_schema = 'public'""");
 
         var count = (long)(await command.ExecuteScalarAsync())!;
 
-        count.Should().Be(2);
+        count.Should().Be(5);
     }
 }

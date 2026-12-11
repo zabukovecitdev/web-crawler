@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Claims;
-using FluentResults;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using SamoBot.Api.Authentication;
 using SamoBot.Api.Contracts;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
@@ -9,42 +11,113 @@ using SamoBot.Core.Jobs;
 namespace SamoBot.Api.Controllers;
 
 [ApiController]
-[Route("api/v1/crawls")]
 [Authorize]
-public sealed class CrawlsController(
-    CrawlJobService service,
-    CrawlPresetOptions presets,
-    CrawlLimits limits) : ControllerBase
+[Route("v1/crawls")]
+[Produces("application/json")]
+public sealed class CrawlsController(CrawlService crawls) : ControllerBase
 {
-    private const string StatusController = "CrawlStatus";
+    public const string ReplayedHeader = "Idempotent-Replayed";
+    private const int RetryAfterSeconds = 2;
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateCrawlRequest request, CancellationToken ct = default)
+    [ProducesResponseType<CrawlDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<CrawlDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Start([FromBody] StartCrawlBody body, CancellationToken ct)
     {
-        var owner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var input = CrawlRequestMapper.ToNewJob(request, owner, presets, limits);
-        if (input.IsFailed)
+        var result = await crawls.Start(body.ToRequest(), Owner(User), ct);
+        return result.Kind switch
         {
-            return Invalid(input.Errors);
+            StartKind.Created => Accepted(Location(result), CrawlMapper.ToDto(result.Crawl!)),
+            StartKind.Replayed => Replayed(result),
+            StartKind.Conflict => Conflict(result),
+            StartKind.TooManyActive => Problem(
+                "Wait for one of your crawls to finish, or cancel one, before starting another.",
+                statusCode: StatusCodes.Status429TooManyRequests,
+                title: "Too many active crawls"),
+            _ => ValidationProblem(Errors(result))
+        };
+    }
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<CrawlDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Get(Guid id, CancellationToken ct)
+    {
+        var view = await crawls.Status(id, TimeSpan.Zero, ct);
+        if (view is null)
+        {
+            return NotFound();
         }
 
-        var created = await service.CreateAndStart(input.Value, ct);
-        return created.IsFailed ? JobActionResults.Failed(created.Errors) : Started(created.Value);
+        if (!view.Job.Status.IsDone())
+        {
+            Response.Headers.RetryAfter = RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return Ok(CrawlMapper.ToDto(view));
     }
 
-    private AcceptedAtActionResult Started(CrawlJob job)
+    [HttpGet("{id:guid}/content")]
+    [ProducesResponseType<ContentDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Content(
+        Guid id, [FromQuery] string? cursor, [FromQuery] int? limit, [FromQuery] string? url, [FromQuery] int? maxChars, CancellationToken ct)
     {
-        var route = new { token = job.Token };
-        var statusUrl = Url.Action(nameof(CrawlStatusController.Get), StatusController, route) ?? string.Empty;
-        var word = CrawlStatusService.Describe(job, null, CrawlStatusService.SeedingOf(job)).Word;
-        return AcceptedAtAction(nameof(CrawlStatusController.Get), StatusController, route, new CrawlStartedDto(job.Token, job.Id, job.Mode, word, statusUrl));
+        var page = await crawls.Content(new ContentRequest(id, cursor, limit, url, maxChars), ct);
+        if (page is null)
+        {
+            return NotFound();
+        }
+
+        return page.CursorInvalid
+            ? Problem("The cursor is not one this API returned.", statusCode: StatusCodes.Status400BadRequest, title: "Invalid cursor")
+            : Ok(CrawlMapper.ToDto(page));
     }
 
-    private BadRequestObjectResult Invalid(IEnumerable<IError> errors)
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType<CrawlDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Cancel(Guid id, CancellationToken ct)
     {
-        var byField = errors
-            .GroupBy(error => (string)error.Metadata[CrawlRequestMapper.FieldKey], error => error.Message)
-            .ToDictionary(group => group.Key, group => group.ToArray());
-        return BadRequest(new ValidationProblemDetails(byField));
+        var view = await crawls.Cancel(id, ct);
+        return view is null ? NotFound() : Ok(CrawlMapper.ToDto(view));
+    }
+
+    public static string Owner(ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.NameIdentifier) ?? ApiKeyAuthenticationHandler.Owner;
+
+    private OkObjectResult Replayed(StartResult result)
+    {
+        Response.Headers[ReplayedHeader] = "true";
+        Response.Headers.Location = Location(result);
+        return Ok(CrawlMapper.ToDto(result.Crawl!));
+    }
+
+    private ObjectResult Conflict(StartResult result)
+    {
+        var problem = ProblemDetailsFactory.CreateProblemDetails(
+            HttpContext,
+            StatusCodes.Status422UnprocessableEntity,
+            "Idempotency key reused with different options",
+            detail: "This conversation already crawled this URL with other options. Use the existing crawl, or send a new conversation id.");
+        problem.Extensions["crawl"] = CrawlMapper.ToDto(result.Crawl!);
+        return new ObjectResult(problem) { StatusCode = StatusCodes.Status422UnprocessableEntity };
+    }
+
+    private static string Location(StartResult result) => $"{CrawlMapper.BasePath}/{result.Crawl!.Job.Token}";
+
+    private static ModelStateDictionary Errors(StartResult result)
+    {
+        var state = new ModelStateDictionary();
+        foreach (var (field, message) in result.Errors!)
+        {
+            state.AddModelError(field, message);
+        }
+
+        return state;
     }
 }

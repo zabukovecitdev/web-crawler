@@ -1,6 +1,6 @@
 # 0019. Clean content for agents: the scope of SamoBot
 
-Status: Accepted (2026-12). Being carried out in steps; each step updates the records it touches.
+Status: Accepted and carried out (2026-12).
 
 ## Context
 
@@ -35,21 +35,24 @@ event stream), the search index and the search MCP server, analytics, the browsi
 explain, telemetry), the job actions other than cancel, configurable crawl modes (two fixed scopes, `page` and `site`, replace
 them), the link graph, object storage, the separate parse and index stages, the sitemap refresh, and JavaScript rendering.
 
-**Order.** The removal comes first, in separate pull requests, because each one shrinks every later diff:
+**Shape.** One worker process runs four loops over PostgreSQL: seeding (a site crawl reads the sitemaps of its host, adds up to
+`maxPages` URLs at depth 1, then runs; after three failed attempts it runs with its seed only), crawling (claim, robots.txt,
+fetch, policy, Markdown, links, all recorded in one transaction), completion (a running crawl with no URL left to fetch is
+`completed`, or `failed` when it stored no page) and retention (crawls past `ExpiresAt` are deleted with their URLs and
+pages). Five tables: `CrawlJobs`, `DiscoveredUrls` (the frontier, named as before), `Pages`, `Hosts` and `RobotsTxt`.
 
-1. This record, and the dashboard with its sign-in.
-2. Live updates, search and analytics.
-3. The browsing API and the job actions.
-4. The new schema (`CrawlJobs`, `FrontierUrls`, `Pages`, `Hosts`, `RobotsTxt`).
-5. Fetch, policy and cleaning in one crawl step; Markdown stored in PostgreSQL; no object storage.
-6. The idempotent `/v1` REST API.
-7. MCP in the API process (Streamable HTTP at `/mcp`).
-8. Sitemap seeding as a step of a site crawl.
-9. Retention, the active-job cap, and the documentation.
+The work was done in one pull request rather than nine, because the steps were only useful together.
+
+**Old databases.** The 32 migrations are replaced by one baseline. It refuses to run on a database that holds the old schema,
+so an old installation is dropped and created again (`docker compose down -v`). Nothing in the old schema is worth keeping:
+crawls expire within days.
 
 ## Consequences
 
-- The records about removed parts say so in their status: ADR 0015 is superseded now; ADR 0007 and ADR 0018 are superseded once
-  their code is gone; ADR 0016 was never built and is superseded.
-- Until step 6 the old `/api/v1` endpoints keep working, so the smoke test and scripts keep passing between steps.
-- Compose loses the `frontend` service in step 1, Meilisearch in step 2, RustFS in step 5 and Chrome in step 9.
+- The records about removed parts say so in their status: ADR 0007, 0015, 0016 and 0018 are superseded; ADR 0006, 0008, 0010,
+  0011 and 0013 are amended by this record where they describe storage, the sitemap refresh, the old schema, job actions or the
+  parse and index loops.
+- The old `/api/v1` endpoints are gone; the API is `/v1/crawls` and `/mcp` only.
+- Compose runs `postgres`, `migrations`, `api` and `worker`, nothing else.
+- A page URL found under several names (a redirect target, a canonical) is stored once per job under the URL that was fetched.
+  The content lookup by `url` also matches the canonical URL.

@@ -4,9 +4,12 @@ public sealed class CrawlLimits
 {
     public const string SectionName = "Crawler";
 
-    public int MaxUrlsPerJob { get; set; } = 50_000;
-    public int MaxLinkLimit { get; set; } = 10_000;
+    public int MaxPagesPerJob { get; set; } = 5_000;
+    public int DefaultSitePages { get; set; } = 100;
     public int MaxDepth { get; set; } = 10;
+    public int DefaultSiteDepth { get; set; } = 5;
+    public int RetentionDays { get; set; } = 7;
+    public int MaxActiveJobsPerClient { get; set; } = 5;
 
-    public int Cap(int? maxUrls) => Math.Min(maxUrls ?? MaxUrlsPerJob, MaxUrlsPerJob);
+    public TimeSpan Retention => TimeSpan.FromDays(RetentionDays);
 }

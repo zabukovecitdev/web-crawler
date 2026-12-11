@@ -5,7 +5,7 @@ namespace SamoBot.Tests.Jobs;
 
 public class SeedUrlValidatorTests
 {
-    private static IReadOnlyList<string> Validate(params string?[] seeds) => SeedUrlValidator.Validate(seeds);
+    private static IReadOnlyList<string> Validate(string? seed) => SeedUrlValidator.Problem(seed) is { } problem ? [problem] : [];
 
     [Theory]
     [InlineData("https://example.com/")]
@@ -89,37 +89,11 @@ public class SeedUrlValidatorTests
         Validate(seed).Should().ContainSingle().Which.Should().Contain("host name");
 
     [Fact]
-    public void RejectsAnEmptyList()
-    {
-        SeedUrlValidator.Validate([]).Should().ContainSingle().Which.Should().Contain("At least one");
-        SeedUrlValidator.Validate(null).Should().ContainSingle();
-    }
-
-    [Fact]
-    public void AllowsTenSeedsAndRejectsEleven()
-    {
-        var seeds = Enumerable.Range(1, 10).Select(i => $"https://site{i}.example/").ToList();
-
-        SeedUrlValidator.Validate(seeds).Should().BeEmpty();
-        SeedUrlValidator.Validate([.. seeds, "https://site11.example/"]).Should().ContainSingle().Which.Should().Contain("At most 10");
-    }
-
-    [Fact]
     public void LimitsTheLengthOfASeed()
     {
         var atLimit = "https://example.com/" + new string('a', SeedUrlValidator.MaxLength - 20);
 
         Validate(atLimit).Should().BeEmpty();
         Validate(atLimit + "a").Should().ContainSingle().Which.Should().Contain("2048");
-    }
-
-    [Fact]
-    public void NamesTheSeedThatFailsAndReportsEveryProblem()
-    {
-        var errors = Validate("https://ok.example/", "http://localhost/", "ftp://x.example/");
-
-        errors.Should().HaveCount(2);
-        errors[0].Should().StartWith("Seed URL 2:");
-        errors[1].Should().StartWith("Seed URL 3:");
     }
 }

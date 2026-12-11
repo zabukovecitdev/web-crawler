@@ -24,7 +24,7 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
     private PostgresUrlFrontier Frontier() => new(postgres.DataSource, _time);
 
     private FetchRecorder Recorder() =>
-        new(new FakeContentStore(), Frontier(), new PolitenessPolicy(TimeSpan.FromSeconds(60)), _time);
+        new(Frontier(), TestCrawling.Processor(_time), new PolitenessPolicy(TimeSpan.FromSeconds(60)), _time);
 
     private async Task<ClaimedUrl> ClaimOne(string url = "https://a.example/")
     {
@@ -32,8 +32,6 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
         await PostgresTestData.InsertUrl(postgres.DataSource, job, url);
         return (await Frontier().Claim(1, Lease, Hold, default)).Single();
     }
-
-    private static FetchRecord Fetch() => new() { FetchedAt = TestData.Now, StatusCode = 200, ResponseTimeMs = 42, FinalUrl = "https://a.example/" };
 
     private async Task SetHost(string setClause, object? parameters = null) =>
         await PostgresTestData.Scalar<int>(postgres.DataSource, $"""UPDATE "Hosts" SET {setClause} WHERE "Host" = 'a.example' RETURNING 1""", parameters);
@@ -54,12 +52,12 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task CompleteStoresThePacingInTheSameStepAsTheFetch()
     {
         var url = await ClaimOne();
-        var update = new Succeeded(TimeSpan.FromDays(1)).ToUpdate(url, TestData.Now) with
+        var update = new Succeeded().ToUpdate(url, TestData.Now) with
         {
             Pacing = new HostPacingUpdate(TimeSpan.FromSeconds(5), 120.5, 0)
         };
 
-        await Frontier().Complete(url, update, Fetch(), default);
+        await Frontier().Complete(url, update, null, default);
 
         var host = await PostgresTestData.Row(postgres.DataSource, HostRow);
         ((double)host.AvgResponseMs).Should().Be(120.5);
@@ -78,7 +76,7 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
             Pacing = new HostPacingUpdate(TimeSpan.FromSeconds(2), null, 3)
         };
 
-        await Frontier().Complete(url, update, Fetch(), default);
+        await Frontier().Complete(url, update, null, default);
 
         var host = await PostgresTestData.Row(postgres.DataSource, HostRow);
         ((DateTimeOffset)host.NextAllowedAt).Should().Be(TestData.Now.AddHours(1));
@@ -91,12 +89,12 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var url = await ClaimOne();
         _time.Advance(TimeSpan.FromSeconds(10));
-        var update = new Succeeded(TimeSpan.FromDays(1)).ToUpdate(url, _time.GetUtcNow()) with
+        var update = new Succeeded().ToUpdate(url, _time.GetUtcNow()) with
         {
             Pacing = new HostPacingUpdate(TimeSpan.FromSeconds(30), 6000, 0)
         };
 
-        await Frontier().Complete(url, update, Fetch(), default);
+        await Frontier().Complete(url, update, null, default);
 
         var host = await PostgresTestData.Row(postgres.DataSource, HostRow);
         ((DateTimeOffset)host.NextAllowedAt).Should().Be(TestData.Now.AddSeconds(40));
@@ -137,9 +135,8 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
         var url = await ClaimOne();
         var response = new FetchResponse { StatusCode = 0, Error = "timeout", ResponseTimeMs = 20_000 };
 
-        var recorded = await Recorder().Record(url, response, OutcomeClassifier.Classify(response, 0), default);
+        await Recorder().Record(url, response, OutcomeClassifier.Classify(response, 0), default);
 
-        recorded.Delay.Should().Be(TimeSpan.FromSeconds(2));
         var host = await PostgresTestData.Row(postgres.DataSource, HostRow);
         ((int)host.ConsecutiveFailures).Should().Be(1);
         ((object?)host.AvgResponseMs).Should().BeNull();
@@ -178,21 +175,5 @@ public class PostgresPacingTests(PostgresFixture postgres) : IAsyncLifetime
         var hosts = results.SelectMany(r => r).Select(u => u.Host).ToList();
         hosts.Should().OnlyHaveUniqueItems();
         hosts.Should().NotBeEmpty();
-    }
-
-    [Fact]
-    public async Task JobProgressReportsTheEffectiveDelayAsTheLargerOfBaseAndAdaptive()
-    {
-        var job = await PostgresTestData.InsertJob(postgres.DataSource);
-        await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
-        var reader = new PostgresJobProgressReader(postgres.DataSource);
-
-        var before = (await reader.Read(job, default))!;
-        await SetHost("\"LastDelayMs\" = 8000");
-        var adaptive = (await reader.Read(job, default))!;
-        await SetHost("\"LastDelayMs\" = 200, \"CrawlDelayMs\" = 3000");
-        var baseWins = (await reader.Read(job, default))!;
-
-        (before.CrawlDelayMs, adaptive.CrawlDelayMs, baseWins.CrawlDelayMs).Should().Be((1000, 8000, 3000));
     }
 }

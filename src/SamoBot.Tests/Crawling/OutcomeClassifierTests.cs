@@ -13,7 +13,7 @@ public class OutcomeClassifierTests
     [InlineData(299)]
     public void ClassifyStatus2xxReturnsSucceededWithOneDay(int status)
     {
-        OutcomeClassifier.Classify(TestData.Response(status), 3).Should().Be(new Succeeded(TimeSpan.FromDays(1)));
+        OutcomeClassifier.Classify(TestData.Response(status), 3).Should().Be(new Succeeded());
     }
 
     [Theory]

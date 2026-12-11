@@ -34,18 +34,4 @@ public class CrashRecoveryTests(PostgresFixture postgres) : IAsyncLifetime
         crashed.Should().HaveCount(8);
         recovered.Select(url => url.Id).Should().BeEquivalentTo(crashed.Select(url => url.Id));
     }
-
-    [Fact]
-    public async Task AFetchThatIsNeverParsedIsClaimedAgainAfterTheLeaseExpires()
-    {
-        var job = await PostgresTestData.InsertJob(postgres.DataSource);
-        var url = await PostgresTestData.InsertUrl(postgres.DataSource, job, "https://a.example/");
-        await PostgresTestData.InsertFetch(postgres.DataSource, url);
-
-        var crashed = await new PostgresParseBacklog(postgres.DataSource, _time).Claim(10, Lease, default);
-        _time.Advance(Lease + TimeSpan.FromSeconds(1));
-        var recovered = await new PostgresParseBacklog(postgres.DataSource, _time).Claim(10, Lease, default);
-
-        recovered.Select(fetch => fetch.FetchId).Should().Equal(crashed.Select(fetch => fetch.FetchId));
-    }
 }

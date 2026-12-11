@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
-using SamoBot.Adapters.Browser;
 using SamoBot.Adapters.Http;
 
 namespace SamoBot.Tests.Http;
@@ -82,12 +81,9 @@ public class RequestDeadlineTests
     public void TheDefaultsAreThePolicyOfTheCrawler()
     {
         var network = new CrawlerNetworkOptions();
-        var chrome = new ChromeRenderingOptions();
 
         (network.ConnectTimeoutSeconds, network.FirstByteTimeoutSeconds, network.RequestTimeoutSeconds,
                 network.RobotsTimeoutSeconds, network.SitemapTimeoutSeconds)
             .Should().Be((5, 10, 20, 10, 30));
-        chrome.DefaultTimeoutMs.Should().Be(30_000);
-        chrome.TotalTimeoutMs.Should().BeGreaterThan(chrome.DefaultTimeoutMs);
     }
 }

@@ -10,8 +10,7 @@ internal static class NewUrlInserter
 {
     private const string InsertSql = $"""
         WITH job AS (
-            SELECT j."UseJsRendering", j."AllowedHosts"::jsonb AS allowed,
-                   {JobSettingsSql.FollowExternalLinks} AS follow_external, COALESCE({JobSettingsSql.MaxUrls}, 2147483647) AS max_urls
+            SELECT j."AllowedHosts"::jsonb AS allowed, COALESCE((j."Settings" ->> 'maxUrls')::int, 2147483647) AS max_urls
             FROM "{TableNames.CrawlJobs}" j WHERE j."Id" = @JobId
         ),
         incoming AS (
@@ -23,7 +22,7 @@ internal static class NewUrlInserter
         fresh AS (
             SELECT DISTINCT ON (i.normalized) i.*
             FROM incoming i, job
-            WHERE (jsonb_exists(job.allowed, i.host) OR job.follow_external)
+            WHERE jsonb_exists(job.allowed, i.host)
               AND NOT EXISTS (SELECT 1 FROM "{TableNames.DiscoveredUrls}" d
                               WHERE d."CrawlJobId" = @JobId AND d."NormalizedUrl" = i.normalized)
             ORDER BY i.normalized, i.ord
@@ -33,8 +32,8 @@ internal static class NewUrlInserter
         ),
         inserted AS (
             INSERT INTO "{TableNames.DiscoveredUrls}"
-                ("Host", "Url", "NormalizedUrl", "Status", "NextCrawlAt", "CrawlJobId", "Depth", "RedirectHops", "IsSeed", "UseJsRendering")
-            SELECT n.host, n.url, n.normalized, 'Idle', @Now, @JobId, n.depth, n.redirect_hops, n.is_seed, job."UseJsRendering"
+                ("Host", "Url", "NormalizedUrl", "Status", "NextCrawlAt", "CrawlJobId", "Depth", "RedirectHops", "IsSeed")
+            SELECT n.host, n.url, n.normalized, 'Idle', @Now, @JobId, n.depth, n.redirect_hops, n.is_seed
             FROM numbered n, job
             WHERE n.rn <= GREATEST(job.max_urls - (SELECT count(*) FROM "{TableNames.DiscoveredUrls}" WHERE "CrawlJobId" = @JobId), 0)
             ORDER BY n.ord

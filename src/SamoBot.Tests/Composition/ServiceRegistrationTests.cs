@@ -1,71 +1,68 @@
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using SamoBot.Adapters;
+using SamoBot.Adapters.Http;
 using SamoBot.Adapters.Markdown;
 using SamoBot.Core;
 using SamoBot.Core.Common;
 using SamoBot.Core.Crawling;
-using SamoBot.Core.Indexing;
+using SamoBot.Core.Domain;
 using SamoBot.Core.Jobs;
-using SamoBot.Core.Parsing;
-using SamoBot.Core.Sitemaps;
 using SamoBot.Core.Ports;
+using SamoBot.Core.Sitemaps;
 
 namespace SamoBot.Tests.Composition;
 
 public class ServiceRegistrationTests
 {
-    private static ServiceProvider Build()
+    private static ServiceProvider Build(Dictionary<string, string?>? extra = null)
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Database:ConnectionString"] = "Host=localhost;Database=none;Username=none;Password=none"
-            })
-            .Build();
+        var settings = new Dictionary<string, string?>
+        {
+            ["Database:ConnectionString"] = "Host=localhost;Database=none;Username=none;Password=none"
+        };
+        foreach (var (key, value) in extra ?? [])
+        {
+            settings[key] = value;
+        }
 
         return new ServiceCollection()
             .AddLogging()
             .AddSamoBotCore()
-            .AddSamoBotAdapters(configuration)
+            .AddSamoBotAdapters(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 
     [Theory]
     [InlineData(typeof(CrawlBatchHandler))]
-    [InlineData(typeof(ParseBatchHandler))]
-    [InlineData(typeof(IndexBatchHandler))]
+    [InlineData(typeof(SiteSeedHandler))]
     [InlineData(typeof(JobCompletionHandler))]
-    [InlineData(typeof(SitemapBatchHandler))]
-    [InlineData(typeof(SiteSeedBatchHandler))]
-    [InlineData(typeof(CrawlJobService))]
-    public async Task ResolveBuildsEachHandlerAndServiceWithAllItsDependencies(Type type)
+    [InlineData(typeof(RetentionHandler))]
+    public async Task ResolveBuildsEachWorkLoopWithAllItsDependencies(Type type)
     {
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
 
-        scope.ServiceProvider.GetRequiredService(type).Should().NotBeNull();
-        if (type != typeof(CrawlJobService))
-        {
-            scope.ServiceProvider.GetRequiredService(type).Should().BeAssignableTo<IWorkHandler>();
-        }
+        scope.ServiceProvider.GetRequiredService(type).Should().BeAssignableTo<IWorkHandler>();
     }
 
     [Fact]
-    public async Task ResolveGivesExactlyOneSupportingFetcherForEveryUrl()
+    public async Task ResolveBuildsTheCrawlService()
     {
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
-        var fetchers = scope.ServiceProvider.GetServices<IFetcher>().ToList();
 
-        fetchers.Should().HaveCount(2);
-        foreach (var useJs in new[] { false, true })
-        {
-            var url = Fakes.TestData.Url(useJsRendering: useJs);
-            fetchers.Count(fetcher => fetcher.Supports(url)).Should().Be(1);
-        }
+        scope.ServiceProvider.GetRequiredService<CrawlService>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ResolveGivesTheHttpFetcher()
+    {
+        await using var provider = Build();
+        await using var scope = provider.CreateAsyncScope();
+
+        scope.ServiceProvider.GetServices<IFetcher>().Should().ContainSingle().Which.Should().BeOfType<HttpFetcher>();
     }
 
     [Fact]
@@ -77,22 +74,20 @@ public class ServiceRegistrationTests
     }
 
     [Fact]
-    public async Task ResolveReusesTheSameMeilisearchIndexForReadingAndWriting()
+    public async Task ResolveBindsTheCrawlLimitsFromTheCrawlerSection()
     {
-        await using var provider = Build();
+        await using var provider = Build(new Dictionary<string, string?> { ["Crawler:MaxPagesPerJob"] = "12", ["Crawler:RetentionDays"] = "2" });
 
-        provider.GetRequiredService<ISearchIndex>().Should().BeSameAs(provider.GetRequiredService<ISearchQuery>());
-        provider.GetRequiredService<ILoggerFactory>().Should().NotBeNull();
+        var limits = provider.GetRequiredService<CrawlLimits>();
+
+        (limits.MaxPagesPerJob, limits.Retention).Should().Be((12, TimeSpan.FromDays(2)));
     }
 
     [Fact]
-    public async Task ResolveBuildsTheFetcherResolverThatTheCrawlerUses()
+    public async Task ResolveSetsTheInFlightHoldFromTheRequestTimeout()
     {
         await using var provider = Build();
-        await using var scope = provider.CreateAsyncScope();
 
-        var resolver = scope.ServiceProvider.GetRequiredService<FetcherResolver>();
-
-        resolver.For(Fakes.TestData.Url()).Should().NotBeNull();
+        provider.GetRequiredService<InFlightHold>().Duration.Should().Be(TimeSpan.FromSeconds(25));
     }
 }

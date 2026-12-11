@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 
 namespace SamoBot.Api.Authentication;
 
@@ -11,6 +12,8 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
 {
     public const string SchemeName = "ApiKey";
     public const string HeaderName = "X-Api-Key";
+    public const string Owner = "api-key";
+    private const string BearerPrefix = "Bearer ";
 
     private readonly IOptionsMonitor<ApiKeyOptions> _apiKeyOptions;
 
@@ -26,7 +29,8 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.Headers.TryGetValue(HeaderName, out var keyHeader))
+        var keyHeader = PresentedKey(Request.Headers);
+        if (keyHeader.Count == 0)
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
@@ -44,13 +48,28 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
 
         var claims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, "api-key-user"),
-            new Claim(ClaimTypes.Name, "Dashboard")
+            new Claim(ClaimTypes.NameIdentifier, Owner),
+            new Claim(ClaimTypes.Name, "API key")
         };
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, Scheme.Name);
         return Task.FromResult(AuthenticateResult.Success(ticket));
+    }
+
+    public static bool PresentsKey(IHeaderDictionary headers) => PresentedKey(headers).Count > 0;
+
+    private static StringValues PresentedKey(IHeaderDictionary headers)
+    {
+        if (headers.TryGetValue(HeaderName, out var key))
+        {
+            return key;
+        }
+
+        var authorization = headers.Authorization.ToString();
+        return authorization.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase)
+            ? new StringValues(authorization[BearerPrefix.Length..].Trim())
+            : StringValues.Empty;
     }
 
     private static bool KeysMatch(string? candidate, string expected)
@@ -63,7 +82,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
 
 public class ApiKeyOptions
 {
-    public const string SectionName = "DashboardApi";
+    public const string SectionName = "Api";
 
     public string Key { get; set; } = string.Empty;
 }

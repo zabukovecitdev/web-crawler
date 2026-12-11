@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
-using SamoBot.Adapters.Browser;
 using SamoBot.Adapters.Http;
 using SamoBot.Core.Domain;
 using SamoBot.Tests.Fakes;
@@ -34,7 +33,7 @@ public class HttpTimeoutTests
     }
 
     private static HttpFetcher Fetcher(CrawlerNetworkOptions? limits = null, HttpClient? client = null) =>
-        new(client ?? Client(), Options.Create(new ChromeRenderingOptions()), Options.Create(limits ?? Limits()), TestDirectives.Headers, TimeProvider.System);
+        new(client ?? Client(), Options.Create(limits ?? Limits()), TestDirectives.Headers, TimeProvider.System);
 
     private static HttpRobotsSource Robots() => new(Client(), Options.Create(Limits()), TimeProvider.System);
 

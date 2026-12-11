@@ -1,10 +1,9 @@
 using Microsoft.OpenApi.Models;
-using SamoBot.Api.Authentication;
-using SamoBot.Api.Contracts;
-using SamoBot.Api.Hosting;
-using SamoBot.Api.Hubs;
 using SamoBot.Adapters;
 using SamoBot.Adapters.Http;
+using SamoBot.Api.Authentication;
+using SamoBot.Api.Hosting;
+using SamoBot.Api.Mcp;
 using SamoBot.Core;
 using SamoBot.Hosting;
 
@@ -20,14 +19,19 @@ builder.Services.AddSamoBotForwardedHeaders(builder.Configuration);
 builder.Services.AddSamoBotRateLimiting(builder.Configuration);
 
 builder.Services.AddControllers();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithTools<CrawlTools>();
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
-    options.SwaggerDoc("v1", new OpenApiInfo { Title = "SamoBot Dashboard API", Version = "v1" });
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "SamoBot API", Version = "v1" });
     options.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
     {
-        Description = "Send header `X-Api-Key` with the configured dashboard key.",
-        Name = "X-Api-Key",
+        Description = "Send header `X-Api-Key` (or `Authorization: Bearer`) with the configured API key.",
+        Name = ApiKeyAuthenticationHandler.HeaderName,
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.ApiKey
     });
@@ -42,9 +46,6 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
-
-builder.Services.AddSignalR();
-builder.Services.AddHostedService<CrawlEventListener>();
 
 var app = builder.Build();
 app.Services.LogIfPrivateAddressesAllowed();
@@ -62,7 +63,7 @@ app.UseSamoBotRateLimiting();
 app.UseSamoBotAuthorization();
 
 app.MapControllers();
-app.MapHub<CrawlJobHub>("/hubs/crawl-job");
+app.MapMcp("/mcp").RequireAuthorization();
 app.MapSamoBotHealth();
 
 await app.RunAsync();

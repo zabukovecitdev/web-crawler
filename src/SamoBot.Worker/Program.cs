@@ -4,9 +4,7 @@ using SamoBot.Adapters;
 using SamoBot.Adapters.Http;
 using SamoBot.Core;
 using SamoBot.Core.Crawling;
-using SamoBot.Core.Indexing;
 using SamoBot.Core.Jobs;
-using SamoBot.Core.Parsing;
 using SamoBot.Core.Sitemaps;
 using SamoBot.Hosting;
 using SamoBot.Worker;
@@ -19,11 +17,9 @@ builder.Services.AddSingleton<LoopHeartbeats>();
 builder.Services.AddSamoBotHealth().AddCheck<LoopHeartbeatCheck>("loops", tags: [HealthExtensions.LiveTag]);
 
 builder.Services.AddHostedService<PollingWorker<CrawlBatchHandler>>();
-builder.Services.AddHostedService<PollingWorker<ParseBatchHandler>>();
-builder.Services.AddHostedService<PollingWorker<IndexBatchHandler>>();
+builder.Services.AddHostedService<PollingWorker<SiteSeedHandler>>();
 builder.Services.AddHostedService<PollingWorker<JobCompletionHandler>>();
-builder.Services.AddHostedService<PollingWorker<SitemapBatchHandler>>();
-builder.Services.AddHostedService<PollingWorker<SiteSeedBatchHandler>>();
+builder.Services.AddHostedService<PollingWorker<RetentionHandler>>();
 
 var app = builder.Build();
 app.Services.LogIfPrivateAddressesAllowed();

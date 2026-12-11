@@ -81,6 +81,30 @@ public class AuthApiKeyTests
         status.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task ABearerTokenWithTheKeyIs200()
+    {
+        var status = await CallAsync(r => r.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AuthTestHost.ApiKey));
+
+        status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ABearerTokenWithAWrongKeyIs401()
+    {
+        var status = await CallAsync(r => r.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "wrong"));
+
+        status.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task AnotherAuthorizationSchemeIs401()
+    {
+        var status = await CallAsync(r => r.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", AuthTestHost.ApiKey));
+
+        status.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     private sealed class FakeEnvironment : IHostEnvironment
     {
         public FakeEnvironment(string name)

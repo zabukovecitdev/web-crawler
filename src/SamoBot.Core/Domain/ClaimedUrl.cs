@@ -9,9 +9,10 @@ public sealed record ClaimedUrl
     public required string NormalizedUrl { get; init; }
     public required int Depth { get; init; }
     public required int FailCount { get; init; }
-    public required bool UseJsRendering { get; init; }
 
     public CrawlSettings Settings { get; init; } = new();
+
+    public IReadOnlyList<string> AllowedHosts { get; init; } = [];
 
     public bool IsSeed { get; init; }
 

@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text;
 using FluentAssertions;
 using SamoBot.Adapters.Markdown;
-using SamoBot.Api.Contracts;
 
 namespace SamoBot.Tests.Markdown;
 
@@ -11,6 +10,8 @@ namespace SamoBot.Tests.Markdown;
 public class ReverseMarkdownConverterPerformanceTests
 {
     private const int Paragraphs = 20_000;
+
+    private const int TwoMegabytes = 2 * 1024 * 1024;
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(3);
 
@@ -42,7 +43,7 @@ public class ReverseMarkdownConverterPerformanceTests
             fastest = timer.Elapsed < fastest ? timer.Elapsed : fastest;
         }
 
-        html.Length.Should().BeInRange(StoredContent.MaxBytes * 8 / 10, StoredContent.MaxBytes);
+        html.Length.Should().BeInRange(TwoMegabytes * 8 / 10, TwoMegabytes);
         markdown.Should().Contain("[a link](https://ex.com/p/0)");
         fastest.Should().BeLessThan(Budget);
     }

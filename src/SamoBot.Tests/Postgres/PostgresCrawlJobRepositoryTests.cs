@@ -1,4 +1,3 @@
-using Dapper;
 using FluentAssertions;
 using SamoBot.Adapters.Postgres;
 using SamoBot.Core.Domain;
@@ -14,183 +13,144 @@ public class PostgresCrawlJobRepositoryTests(PostgresFixture postgres) : IAsyncL
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    private PostgresCrawlJobRepository Repository() => new(postgres.DataSource);
+    private PostgresCrawlJobRepository Jobs() => new(postgres.DataSource);
 
-    private static CrawlJob NewJob() => CrawlJob.Create(
-        NewCrawlJob.Custom("owner-1", ["https://a.example/", "https://b.example/x"], 3, 100, true),
-        TestData.Now).Value;
+    private Task<long> Count(string sql) => PostgresTestData.Scalar<long>(postgres.DataSource, sql);
 
     [Fact]
-    public async Task InsertAndGetRoundTripAllFieldsIncludingJsonListsAndStatus()
+    public async Task InsertOrGetStoresTheJobWithItsSeedAndReadsEveryField()
     {
-        var id = await Repository().Insert(NewJob(), default);
+        var job = TestJobs.Site("https://a.example/docs", maxPages: 25);
 
-        var job = await Repository().Find(id, default);
+        var stored = await Jobs().InsertOrGet(job, default);
 
-        job.Should().NotBeNull();
-        job!.Id.Should().Be(id);
-        job.OwnerUserId.Should().Be("owner-1");
-        job.SeedUrls.Should().Equal("https://a.example/", "https://b.example/x");
-        job.AllowedHosts.Should().Equal("a.example", "b.example");
-        (job.Settings.MaxDepth, job.Settings.MaxUrls, job.UseJsRendering).Should().Be((3, 100, true));
-        job.Status.Should().Be(CrawlJobStatus.Pending);
-        job.CreatedAt.Should().Be(TestData.Now);
+        stored.Id.Should().BePositive();
+        stored.Should().BeEquivalentTo(job, options => options.Excluding(j => j.Id));
+        var seed = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "DiscoveredUrls" WHERE "CrawlJobId" = @id""", new { id = stored.Id });
+        ((string)seed.NormalizedUrl).Should().Be("https://a.example/docs");
+        ((bool)seed.IsSeed).Should().BeTrue();
+        (await Count("""SELECT count(*) FROM "Hosts" WHERE "Host" = 'a.example'""")).Should().Be(1);
     }
 
     [Fact]
-    public async Task InsertStoresTheModeTheScopeAndTheToken()
+    public async Task InsertOrGetOfASecondJobWithTheSameKeyReturnsTheFirstAndInsertsNothing()
     {
-        var created = CrawlJob.Create(TestPresets.Job("spider"), TestData.Now).Value;
+        var first = await Jobs().InsertOrGet(TestJobs.Page(), default);
 
-        var id = await Repository().Insert(created, default);
+        var second = await Jobs().InsertOrGet(TestJobs.Page(), default);
 
-        var job = (await Repository().Find(id, default))!;
-        (job.Mode, job.Settings.FollowExternalLinks, job.Token).Should().Be(("spider", true, created.Token));
+        second.Token.Should().Be(first.Token);
+        (await Count("""SELECT count(*) FROM "CrawlJobs" """)).Should().Be(1);
+        (await Count("""SELECT count(*) FROM "DiscoveredUrls" """)).Should().Be(1);
     }
 
     [Fact]
-    public async Task InsertRoundTripsTheSettingsOfAPreset()
+    public async Task RetireFreesTheKeySoANewJobCanTakeIt()
     {
-        var created = CrawlJob.Create(TestPresets.Job("site"), TestData.Now).Value;
+        var first = await Jobs().InsertOrGet(TestJobs.Page(), default);
 
-        var id = await Repository().Insert(created, default);
+        await Jobs().Retire(first.Id, default);
+        var second = await Jobs().InsertOrGet(TestJobs.Page(), default);
 
-        var job = (await Repository().Find(id, default))!;
-        (job.Mode, job.Settings).Should().Be(("site", new CrawlSettings { SeedFromSitemap = true, RedirectScope = RedirectScope.WwwVariant }));
+        second.Token.Should().NotBe(first.Token);
+        (await Jobs().FindByKey(first.IdempotencyKey, default))!.Token.Should().Be(second.Token);
+        (await Jobs().FindByToken(first.Token, default))!.IdempotencyKey.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task InsertRoundTripsEverySettingAsOneJsonValue()
+    public async Task FindReturnsNullForAnUnknownTokenOrKey()
     {
-        var settings = new CrawlSettings
-        {
-            MaxDepth = 4,
-            MaxUrls = 77,
-            MaxRedirects = 2,
-            FollowExternalLinks = true,
-            SeedFromSitemap = true,
-            RedirectScope = RedirectScope.AnyHost,
-            Result = ResultKind.Page
-        };
-        var created = CrawlJob.Create(TestPresets.Job("spider") with { Settings = settings }, TestData.Now).Value;
-
-        var id = await Repository().Insert(created, default);
-
-        (await Repository().Find(id, default))!.Settings.Should().Be(settings);
-        var json = await PostgresTestData.Scalar<string>(postgres.DataSource, """SELECT "Settings"::text FROM "CrawlJobs" WHERE "Id" = @id""", new { id });
-        json.Should().Contain("\"redirectScope\": \"AnyHost\"").And.Contain("\"result\": \"Page\"");
+        (await Jobs().FindByToken(Guid.NewGuid(), default)).Should().BeNull();
+        (await Jobs().FindByKey(new string('0', 64), default)).Should().BeNull();
     }
 
     [Fact]
-    public async Task FindByTokenReturnsTheJobOfThatToken()
+    public async Task CountActiveCountsSeedingAndRunningJobsOfTheOwner()
     {
-        var other = await Repository().Insert(NewJob(), default);
-        var created = NewJob();
-        var id = await Repository().Insert(created, default);
+        await Jobs().InsertOrGet(TestJobs.Site(), default);
+        await Jobs().InsertOrGet(TestJobs.Page("https://b.example/"), default);
+        var cancelled = await Jobs().InsertOrGet(TestJobs.Page("https://c.example/"), default);
+        cancelled.Cancel(TestData.Now);
+        await Jobs().Cancel(cancelled, default);
 
-        var job = await Repository().FindByToken(created.Token, default);
-
-        job!.Id.Should().Be(id).And.NotBe(other);
+        (await Jobs().CountActive("owner", default)).Should().Be(2);
+        (await Jobs().CountActive("someone-else", default)).Should().Be(0);
     }
 
     [Fact]
-    public async Task FindByTokenOfAnUnknownTokenReturnsNull()
+    public async Task CancelStopsAnActiveJobOnlyOnce()
     {
-        (await Repository().FindByToken(Guid.NewGuid(), default)).Should().BeNull();
+        var job = await Jobs().InsertOrGet(TestJobs.Page(), default);
+        job.Cancel(TestData.Now);
+
+        var first = await Jobs().Cancel(job, default);
+        var again = await Jobs().Cancel(job, default);
+
+        (first, again).Should().Be((true, false));
+        (await Jobs().FindByToken(job.Token, default))!.Status.Should().Be(CrawlJobStatus.Cancelled);
     }
 
     [Fact]
-    public async Task SaveStoresTheTransitionsOfALoadedJob()
+    public async Task FinishJobsCompletesAJobWithPagesAndFailsAJobWithoutAny()
     {
-        var id = await Repository().Insert(NewJob(), default);
-        var job = (await Repository().Find(id, default))!;
+        var withPage = await Jobs().InsertOrGet(TestJobs.Page(), default);
+        var empty = await Jobs().InsertOrGet(TestJobs.Page("https://b.example/"), default);
+        await PostgresTestData.Scalar<int>(postgres.DataSource, """UPDATE "DiscoveredUrls" SET "Status" = 'Done' RETURNING 1""");
+        await InsertPage(withPage.Id);
 
-        job.Start(TestData.Now.AddMinutes(5)).IsSuccess.Should().BeTrue();
-        await Repository().Save(job, default);
+        var finished = await Jobs().FinishJobs(TestData.Now, default);
 
-        var reloaded = (await Repository().Find(id, default))!;
-        reloaded.Status.Should().Be(CrawlJobStatus.Running);
-        reloaded.StartedAt.Should().Be(TestData.Now.AddMinutes(5));
-        reloaded.UpdatedAt.Should().Be(TestData.Now.AddMinutes(5));
-    }
-
-    [Fact]
-    public async Task GetOfAMissingJobReturnsNull()
-    {
-        (await Repository().Find(999, default)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task ListRecentReturnsNewestFirstWithinTheLimit()
-    {
-        var first = await Repository().Insert(NewJob(), default);
-        var second = await Repository().Insert(NewJob(), default);
-        await Repository().Insert(NewJob(), default);
-
-        var jobs = await Repository().ListRecent(2, default);
-
-        jobs.Should().HaveCount(2);
-        jobs[1].Id.Should().BeGreaterThan(first).And.Be(second);
-    }
-
-    private async Task<int> RunningJob(string status = "Running") =>
-        await PostgresTestData.InsertJob(postgres.DataSource, status);
-
-    private async Task<int> Url(int job, string path, string status = "Idle", bool crawled = true, int failCount = 0)
-    {
-        var id = await PostgresTestData.InsertUrl(postgres.DataSource, job, $"https://a.example/{path}", status: status);
-        await using var connection = await postgres.DataSource.OpenConnectionAsync();
-        await connection.ExecuteAsync(
-            """UPDATE "DiscoveredUrls" SET "LastCrawlAt" = @crawled, "FailCount" = @failCount WHERE "Id" = @id""",
-            new { id, failCount, crawled = crawled ? TestData.Now : (DateTimeOffset?)null });
-        return id;
-    }
-
-    private async Task<IReadOnlyList<int>> Complete() =>
-        await Repository().CompleteFinishedJobs(TestData.Now.AddHours(1), default);
-
-    [Fact]
-    public async Task CompleteFinishedJobsCompletesAJobWhoseUrlsAreAllDone()
-    {
-        var job = await RunningJob();
-        var done = await Url(job, "a");
-        await PostgresTestData.InsertFetch(postgres.DataSource, done, parsed: true);
-        await Url(job, "b", status: "Disabled", crawled: false);
-
-        (await Complete()).Should().Equal(job);
-
-        var row = await PostgresTestData.Row(postgres.DataSource, """SELECT * FROM "CrawlJobs" WHERE "Id" = @job""", new { job });
-        ((string)row.Status).Should().Be("Completed");
-        ((DateTimeOffset)row.CompletedAt).Should().Be(TestData.Now.AddHours(1));
+        finished.Should().Be(2);
+        (await Jobs().FindByToken(withPage.Token, default))!.Status.Should().Be(CrawlJobStatus.Completed);
+        var failed = (await Jobs().FindByToken(empty.Token, default))!;
+        failed.Status.Should().Be(CrawlJobStatus.Failed);
+        failed.CompletedAt.Should().Be(TestData.Now);
     }
 
     [Theory]
-    [InlineData("InFlight", true, 0)]
-    [InlineData("Idle", false, 0)]
-    [InlineData("Idle", true, 2)]
-    public async Task CompleteFinishedJobsDoesNotCompleteAJobWithPendingWork(string status, bool crawled, int failCount)
+    [InlineData("Idle")]
+    [InlineData("InFlight")]
+    public async Task FinishJobsLeavesAJobWithPendingUrlsRunning(string status)
     {
-        var job = await RunningJob();
-        await Url(job, "a", status, crawled, failCount);
+        var job = await Jobs().InsertOrGet(TestJobs.Page(), default);
+        await PostgresTestData.Scalar<int>(postgres.DataSource, """UPDATE "DiscoveredUrls" SET "Status" = @status RETURNING 1""", new { status });
 
-        (await Complete()).Should().BeEmpty();
+        (await Jobs().FinishJobs(TestData.Now, default)).Should().Be(0);
+        (await Jobs().FindByToken(job.Token, default))!.Status.Should().Be(CrawlJobStatus.Running);
     }
 
     [Fact]
-    public async Task CompleteFinishedJobsDoesNotCompleteAJobWithAnUnparsedPage()
+    public async Task FinishJobsIgnoresAJobThatIsStillSeeding()
     {
-        var job = await RunningJob();
-        var done = await Url(job, "a");
-        await PostgresTestData.InsertFetch(postgres.DataSource, done, parsed: false);
+        var job = await Jobs().InsertOrGet(TestJobs.Site(), default);
+        await PostgresTestData.Scalar<int>(postgres.DataSource, """UPDATE "DiscoveredUrls" SET "Status" = 'Done' RETURNING 1""");
 
-        (await Complete()).Should().BeEmpty();
+        (await Jobs().FinishJobs(TestData.Now, default)).Should().Be(0);
+        (await Jobs().FindByToken(job.Token, default))!.Status.Should().Be(CrawlJobStatus.Seeding);
     }
 
     [Fact]
-    public async Task CompleteFinishedJobsIgnoresJobsThatAreNotRunning()
+    public async Task DeleteExpiredRemovesExpiredJobsWithTheirUrlsAndPages()
     {
-        await Url(await RunningJob("Paused"), "a");
+        var old = await Jobs().InsertOrGet(TestJobs.Page(), default);
+        await InsertPage(old.Id);
+        var fresh = await Jobs().InsertOrGet(TestJobs.Page("https://b.example/"), default);
 
-        (await Complete()).Should().BeEmpty();
+        var deleted = await Jobs().DeleteExpired(old.ExpiresAt.AddSeconds(1), 10, default);
+
+        deleted.Should().Be(2);
+        (await Jobs().DeleteExpired(fresh.ExpiresAt.AddDays(-1), 10, default)).Should().Be(0);
+        (await Count("""SELECT count(*) FROM "Pages" """)).Should().Be(0);
+        (await Count("""SELECT count(*) FROM "DiscoveredUrls" """)).Should().Be(0);
     }
+
+    private Task<int> InsertPage(int jobId) =>
+        PostgresTestData.Scalar<int>(
+            postgres.DataSource,
+            """
+            INSERT INTO "Pages" ("CrawlJobId", "DiscoveredUrlId", "Url", "NormalizedUrl", "StatusCode", "Markdown", "ContentHash", "FetchedAt")
+            SELECT "CrawlJobId", "Id", "Url", "NormalizedUrl", 200, '# Page', repeat('a', 64), @now FROM "DiscoveredUrls" WHERE "CrawlJobId" = @jobId
+            RETURNING 1
+            """,
+            new { jobId, now = TestData.Now });
 }

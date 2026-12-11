@@ -3,11 +3,9 @@ using SamoBot.Core.Ports;
 
 namespace SamoBot.Tests.Fakes;
 
-public sealed class FakeFetcher(bool supports = true, FetchResponse? response = null) : IFetcher
+public sealed class FakeFetcher(FetchResponse? response = null) : IFetcher
 {
     public List<ClaimedUrl> Fetched { get; } = [];
-
-    public bool Supports(ClaimedUrl url) => supports;
 
     public Task<FetchResponse> Fetch(ClaimedUrl url, CancellationToken ct)
     {

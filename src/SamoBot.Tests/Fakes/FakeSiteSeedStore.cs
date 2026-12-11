@@ -3,14 +3,27 @@ using SamoBot.Core.Ports;
 
 namespace SamoBot.Tests.Fakes;
 
-public sealed class FakeSiteSeedStore : ISiteSeedStore
+public sealed class FakeSiteSeedStore(CrawlJob? claimable = null, TimeSpan? wait = null) : ISiteSeedStore
 {
-    public int Calls { get; private set; }
-    public IReadOnlyList<SiteSeeded> Seeded { get; set; } = [];
+    public List<(CrawlJob Job, IReadOnlyList<NewUrl> Urls)> Finished { get; } = [];
+    public List<string> Reserved { get; } = [];
+    public TimeSpan? LastLease { get; private set; }
 
-    public Task<IReadOnlyList<SiteSeeded>> SeedReady(int maxAttempts, CancellationToken ct)
+    public Task<CrawlJob?> ClaimSeeding(TimeSpan lease, CancellationToken ct)
     {
-        Calls++;
-        return Task.FromResult(Seeded);
+        LastLease = lease;
+        return Task.FromResult(claimable);
+    }
+
+    public Task<TimeSpan> ReserveFetchSlot(string host, CancellationToken ct)
+    {
+        Reserved.Add(host);
+        return Task.FromResult(wait ?? TimeSpan.Zero);
+    }
+
+    public Task<bool> FinishSeeding(CrawlJob job, IReadOnlyList<NewUrl> urls, CancellationToken ct)
+    {
+        Finished.Add((job, urls));
+        return Task.FromResult(true);
     }
 }

@@ -28,7 +28,7 @@ public sealed class ApiKeyOptionsValidator : IValidateOptions<ApiKeyOptions>
         var weak = options.Key.Length < MinimumLength || Placeholders.Contains(options.Key);
         return weak
             ? ValidateOptionsResult.Fail(
-                "DashboardApi:Key is a placeholder or shorter than 32 characters. Generate one with: openssl rand -hex 32")
+                "Api:Key is a placeholder or shorter than 32 characters. Generate one with: openssl rand -hex 32")
             : ValidateOptionsResult.Success;
     }
 }

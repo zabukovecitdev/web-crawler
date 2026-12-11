@@ -54,7 +54,7 @@ public static partial class RateLimitingExtensions
             return Token($"user:{user}", limits.UserPermitsPerMinute);
         }
 
-        return context.Request.Headers.ContainsKey(ApiKeyAuthenticationHandler.HeaderName)
+        return ApiKeyAuthenticationHandler.PresentsKey(context.Request.Headers)
             ? Token($"apikey-failure:{ClientKey(context)}", limits.ApiKeyFailuresPerMinute)
             : Token($"anonymous:{ClientKey(context)}", limits.AnonymousPermitsPerMinute);
     }

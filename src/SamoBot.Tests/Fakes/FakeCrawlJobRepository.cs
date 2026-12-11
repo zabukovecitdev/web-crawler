@@ -5,35 +5,72 @@ namespace SamoBot.Tests.Fakes;
 
 public sealed class FakeCrawlJobRepository : ICrawlJobRepository
 {
-    private readonly Dictionary<int, CrawlJob> _jobs = [];
+    private readonly List<StoredJob> _jobs = [];
     private int _nextId = 42;
 
-    public List<CrawlJob> Saved { get; } = [];
-    public IReadOnlyList<int> FinishedJobIds { get; set; } = [];
+    public List<int> Retired { get; } = [];
+    public List<CrawlJob> Cancelled { get; } = [];
+    public int FinishResult { get; set; }
+    public int DeleteResult { get; set; }
+    public (DateTimeOffset Now, int BatchSize)? LastDelete { get; private set; }
+    public DateTimeOffset? LastFinish { get; private set; }
+    public int ActiveCount { get; set; }
+    public Func<CrawlJob, CrawlJob?>? Race { get; set; }
 
-    public void Add(CrawlJob job) => _jobs[job.Id] = job;
+    public IReadOnlyList<CrawlJob> All => _jobs.Select(stored => stored.Job).ToList();
 
-    public Task<CrawlJob?> Find(int id, CancellationToken ct) => Task.FromResult(_jobs.GetValueOrDefault(id));
-
-    public Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct) =>
-        Task.FromResult(_jobs.Values.FirstOrDefault(job => job.Token == token));
-
-    public Task<IReadOnlyList<CrawlJob>> ListRecent(int limit, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<CrawlJob>>(_jobs.Values.Take(limit).ToList());
-
-    public Task<int> Insert(CrawlJob job, CancellationToken ct)
+    public CrawlJob Add(CrawlJob job, string? key = null)
     {
-        var id = _nextId++;
-        _jobs[id] = job;
-        return Task.FromResult(id);
+        var stored = Clone(job, job.Id == 0 ? _nextId++ : job.Id);
+        _jobs.Add(new StoredJob(stored, key ?? job.IdempotencyKey));
+        return stored;
     }
 
-    public Task Save(CrawlJob job, CancellationToken ct)
+    public Task<CrawlJob?> FindByToken(Guid token, CancellationToken ct) =>
+        Task.FromResult(_jobs.Select(stored => stored.Job).FirstOrDefault(job => job.Token == token));
+
+    public Task<CrawlJob?> FindByKey(string idempotencyKey, CancellationToken ct) =>
+        Task.FromResult(_jobs.FirstOrDefault(stored => stored.Key == idempotencyKey)?.Job);
+
+    public Task<CrawlJob> InsertOrGet(CrawlJob job, CancellationToken ct)
     {
-        Saved.Add(job);
+        var raced = Race?.Invoke(job);
+        return Task.FromResult(raced ?? Add(job));
+    }
+
+    public Task Retire(int jobId, CancellationToken ct)
+    {
+        Retired.Add(jobId);
+        var index = _jobs.FindIndex(stored => stored.Job.Id == jobId);
+        _jobs[index] = _jobs[index] with { Key = null };
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<int>> CompleteFinishedJobs(DateTimeOffset now, CancellationToken ct) =>
-        Task.FromResult(FinishedJobIds);
+    public Task<int> CountActive(string owner, CancellationToken ct) => Task.FromResult(ActiveCount);
+
+    public Task<bool> Cancel(CrawlJob job, CancellationToken ct)
+    {
+        Cancelled.Add(job);
+        return Task.FromResult(true);
+    }
+
+    public Task<int> FinishJobs(DateTimeOffset now, CancellationToken ct)
+    {
+        LastFinish = now;
+        return Task.FromResult(FinishResult);
+    }
+
+    public Task<int> DeleteExpired(DateTimeOffset now, int batchSize, CancellationToken ct)
+    {
+        LastDelete = (now, batchSize);
+        return Task.FromResult(DeleteResult);
+    }
+
+    private static CrawlJob Clone(CrawlJob job, int id)
+    {
+        typeof(CrawlJob).GetProperty(nameof(CrawlJob.Id))!.SetValue(job, id);
+        return job;
+    }
+
+    private sealed record StoredJob(CrawlJob Job, string? Key);
 }

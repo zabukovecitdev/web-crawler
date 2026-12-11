@@ -23,7 +23,7 @@ public class PostgresHostHoldTests(PostgresFixture postgres) : IAsyncLifetime
     private PostgresUrlFrontier Frontier() => new(postgres.DataSource, _time);
 
     private FetchRecorder Recorder() =>
-        new(new FakeContentStore(), Frontier(), new PolitenessPolicy(TimeSpan.FromSeconds(60)), _time);
+        new(Frontier(), TestCrawling.Processor(_time), new PolitenessPolicy(TimeSpan.FromSeconds(60)), _time);
 
     private Task<IReadOnlyList<ClaimedUrl>> Claim(int batch = 10) => Frontier().Claim(batch, Lease, Hold, default);
 
@@ -35,7 +35,7 @@ public class PostgresHostHoldTests(PostgresFixture postgres) : IAsyncLifetime
         return job;
     }
 
-    private Task<RecordedFetch> Finish(ClaimedUrl url, FetchResponse response) =>
+    private Task Finish(ClaimedUrl url, FetchResponse response) =>
         Recorder().Record(url, response, OutcomeClassifier.Classify(response, url.FailCount), default);
 
     private static FetchResponse Fast() => TestData.Response(200) with { ResponseTimeMs = 100 };
@@ -192,22 +192,5 @@ public class PostgresHostHoldTests(PostgresFixture postgres) : IAsyncLifetime
         _time.Advance(TimeSpan.FromMinutes(9));
 
         (await Claim()).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task JobProgressShowsNoNextRequestWhileARequestIsInFlightAndOneAfterTheCompletion()
-    {
-        var job = await TwoUrlsOnOneHost();
-        var reader = new PostgresJobProgressReader(postgres.DataSource);
-        var first = (await Claim()).Single();
-
-        var inFlight = (await reader.Read(job, default))!;
-        await Finish(first, Fast());
-        var waiting = (await reader.Read(job, default))!;
-
-        inFlight.InFlight.Should().Be(1);
-        inFlight.NextAllowedAt.Should().BeNull();
-        waiting.InFlight.Should().Be(0);
-        waiting.NextAllowedAt.Should().Be(TestData.Now.AddSeconds(1));
     }
 }

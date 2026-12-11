@@ -1,6 +1,6 @@
 # 0011. Crawl jobs, links and recrawls
 
-Status: Accepted
+Status: Accepted, amended by [ADR 0019](0019-clean-content-for-agents.md): the only job action left is cancel, and there is no link graph.
 
 ## Decision
 

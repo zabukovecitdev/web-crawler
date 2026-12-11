@@ -3,50 +3,33 @@ using SamoBot.Core.Ports;
 
 namespace SamoBot.Core.Crawling;
 
-public sealed record RecordedFetch(string? ObjectName, TimeSpan Delay);
-
 public sealed class FetchRecorder(
-    IContentStore contentStore,
     IUrlFrontier frontier,
+    PageProcessor processor,
     PolitenessPolicy politeness,
     TimeProvider timeProvider)
 {
-    public async Task<RecordedFetch> Record(ClaimedUrl url, FetchResponse response, CrawlOutcome outcome, CancellationToken ct)
+    public const string Robots = "robots";
+
+    public Task Record(ClaimedUrl url, FetchResponse response, CrawlOutcome outcome, CancellationToken ct)
     {
-        var objectName = await SaveContent(url, response, ct);
-        var now = timeProvider.GetUtcNow();
-        var pacing = politeness.Next(url, response);
-        var update = outcome.ToUpdate(url, now) with { Pacing = pacing };
-        await frontier.Complete(url, update, ToRecord(url, response, objectName, now), ct);
-        return new RecordedFetch(objectName, pacing?.Delay ?? TimeSpan.FromMilliseconds(url.CrawlDelayMs));
+        var update = outcome.ToUpdate(url, timeProvider.GetUtcNow()) with { Pacing = politeness.Next(url, response) };
+        return frontier.Complete(url, update, PageFor(url, response, outcome), ct);
     }
 
     public Task RecordDisallowed(ClaimedUrl url, CancellationToken ct)
     {
-        var update = new Disabled("robots").ToUpdate(url, timeProvider.GetUtcNow());
+        var update = new Disabled(Robots).ToUpdate(url, timeProvider.GetUtcNow());
         return frontier.Complete(url, update, null, ct);
     }
 
-    private async Task<string?> SaveContent(ClaimedUrl url, FetchResponse response, CancellationToken ct)
+    private CrawledPage? PageFor(ClaimedUrl url, FetchResponse response, CrawlOutcome outcome)
     {
-        if (!response.IsSuccess || !response.IsStoredType || !response.HasContent)
+        if (outcome is not Succeeded)
         {
             return null;
         }
 
-        return await contentStore.Save(url.Url, response.Content!, response.StoredContentType, ct);
+        return response.IsSuccess ? processor.Process(url, response) : CrawledPage.Without(response.StatusCode);
     }
-
-    private static FetchRecord ToRecord(ClaimedUrl url, FetchResponse response, string? objectName, DateTimeOffset now) => new()
-    {
-        FetchedAt = now,
-        StatusCode = response.StatusCode,
-        ContentType = response.ContentType,
-        ContentLength = response.Content?.Length,
-        BodyTruncated = response.BodyTruncated,
-        ResponseTimeMs = response.ResponseTimeMs,
-        ObjectName = objectName,
-        FinalUrl = url.Url,
-        ResponseHeaders = response.ResponseHeaders
-    };
 }

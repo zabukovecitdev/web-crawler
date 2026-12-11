@@ -1,204 +1,88 @@
 using FluentAssertions;
 using SamoBot.Core.Domain;
+using SamoBot.Tests.Fakes;
 
 namespace SamoBot.Tests.Domain;
 
 public class CrawlJobTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-
-    private static CrawlJob JobIn(CrawlJobStatus status)
-    {
-        var job = new CrawlJob { Id = 1 };
-        switch (status)
-        {
-            case CrawlJobStatus.Running:
-                job.Start(Now);
-                break;
-            case CrawlJobStatus.Paused:
-                job.Start(Now);
-                job.Pause(Now);
-                break;
-            case CrawlJobStatus.Completed:
-                job.Complete(Now);
-                break;
-            case CrawlJobStatus.Cancelled:
-                job.Cancel(Now);
-                break;
-        }
-
-        return job;
-    }
-
     [Fact]
-    public void CreateStoresTheModeNameAndEverySettingOfTheRequest()
+    public void APageJobStartsRunningAndExpiresAfterTheRetention()
     {
-        var settings = new CrawlSettings { MaxDepth = 2, MaxUrls = 100, FollowExternalLinks = true, SeedFromSitemap = true, RedirectScope = RedirectScope.WwwVariant, Result = ResultKind.Page, MaxRedirects = 2 };
-        var request = new NewCrawlJob(null, ["https://a.example/p"], false, "docs", settings);
+        var job = TestJobs.Page("https://a.example/x");
 
-        var job = CrawlJob.Create(request, Now).Value;
-
-        (job.Mode, job.Settings).Should().Be(("docs", settings));
+        job.Status.Should().Be(CrawlJobStatus.Running);
+        job.StartedAt.Should().Be(TestData.Now);
+        job.ExpiresAt.Should().Be(TestData.Now.AddDays(7));
         job.AllowedHosts.Should().Equal("a.example");
+        (job.Owner, job.ConversationId, job.Scope).Should().Be(("owner", "conv-1", CrawlScope.Page));
+        job.Token.Version.Should().Be(7);
     }
 
     [Fact]
-    public void CreateOfALegacyRequestIsACustomJobThatStaysOnItsHosts()
+    public void ASiteJobStartsSeeding()
     {
-        var job = CrawlJob.Create(NewCrawlJob.Custom(null, ["https://a.example/"], 3, 500, false), Now).Value;
+        var job = TestJobs.Site();
 
-        (job.Mode, job.Settings).Should().Be(("custom", new CrawlSettings { MaxDepth = 3, MaxUrls = 500 }));
+        job.Status.Should().Be(CrawlJobStatus.Seeding);
+        job.StartedAt.Should().BeNull();
     }
 
     [Fact]
-    public void CreateGivesEveryJobItsOwnToken()
+    public void TheSeedIsTheUrlOfTheJobAtDepthZero()
     {
-        var request = NewCrawlJob.Custom(null, ["https://a.example/"], null, null, false);
+        var job = TestJobs.Page("https://a.example:8080/x");
 
-        var first = CrawlJob.Create(request, Now).Value;
-        var second = CrawlJob.Create(request, Now).Value;
+        job.Seed().Should().Be(new NewUrl(0, "https://a.example:8080/x", "https://a.example:8080/x", "a.example:8080", 0, IsSeed: true));
+    }
 
-        first.Token.Should().NotBeEmpty().And.NotBe(second.Token);
+    [Fact]
+    public void CancelStopsAnActiveJobOnce()
+    {
+        var job = TestJobs.Page();
+        var later = TestData.Now.AddMinutes(1);
+
+        job.Cancel(later).Should().BeTrue();
+        job.Cancel(later.AddMinutes(1)).Should().BeFalse();
+
+        (job.Status, job.CompletedAt, job.UpdatedAt).Should().Be((CrawlJobStatus.Cancelled, later, later));
     }
 
     [Theory]
-    [InlineData(CrawlJobStatus.Pending, true)]
-    [InlineData(CrawlJobStatus.Paused, true)]
+    [InlineData(CrawlJobStatus.Seeding, false)]
     [InlineData(CrawlJobStatus.Running, false)]
-    [InlineData(CrawlJobStatus.Completed, false)]
-    [InlineData(CrawlJobStatus.Cancelled, false)]
-    public void StartIsAllowedOnlyFromPendingOrPaused(CrawlJobStatus from, bool allowed)
-    {
-        var job = JobIn(from);
-
-        job.Start(Now).IsSuccess.Should().Be(allowed);
-        job.Status.Should().Be(allowed ? CrawlJobStatus.Running : from);
-    }
-
-    [Theory]
     [InlineData(CrawlJobStatus.Completed, true)]
-    [InlineData(CrawlJobStatus.Pending, false)]
-    [InlineData(CrawlJobStatus.Running, false)]
-    [InlineData(CrawlJobStatus.Paused, false)]
-    [InlineData(CrawlJobStatus.Cancelled, false)]
-    public void ReprocessIsAllowedOnlyFromCompletedAndClearsTheCompletionTime(CrawlJobStatus from, bool allowed)
-    {
-        var job = JobIn(from);
-        var completedAt = job.CompletedAt;
-
-        job.Reprocess(Now.AddHours(1)).IsSuccess.Should().Be(allowed);
-        job.Status.Should().Be(allowed ? CrawlJobStatus.Running : from);
-        job.CompletedAt.Should().Be(allowed ? null : completedAt);
-    }
-
-    [Theory]
-    [InlineData(CrawlJobStatus.Running, true)]
-    [InlineData(CrawlJobStatus.Pending, false)]
-    [InlineData(CrawlJobStatus.Paused, false)]
-    [InlineData(CrawlJobStatus.Completed, false)]
-    public void PauseIsAllowedOnlyFromRunning(CrawlJobStatus from, bool allowed)
-    {
-        var job = JobIn(from);
-
-        job.Pause(Now).IsSuccess.Should().Be(allowed);
-        job.Status.Should().Be(allowed ? CrawlJobStatus.Paused : from);
-    }
-
-    [Theory]
-    [InlineData(CrawlJobStatus.Pending, true)]
-    [InlineData(CrawlJobStatus.Running, true)]
-    [InlineData(CrawlJobStatus.Paused, true)]
+    [InlineData(CrawlJobStatus.Failed, true)]
     [InlineData(CrawlJobStatus.Cancelled, true)]
-    [InlineData(CrawlJobStatus.Completed, false)]
-    public void CancelIsAllowedFromEveryStatusExceptCompleted(CrawlJobStatus from, bool allowed)
+    public void AStatusIsDoneOrActive(CrawlJobStatus status, bool done)
     {
-        var job = JobIn(from);
-
-        job.Cancel(Now).IsSuccess.Should().Be(allowed);
-        job.Status.Should().Be(allowed ? CrawlJobStatus.Cancelled : from);
+        status.IsDone().Should().Be(done);
+        status.IsActive().Should().Be(!done);
     }
 
     [Fact]
-    public void StartSetsStartedAtOnlyOnce()
+    public void AStatusIsWrittenInLowerCase() => CrawlJobStatus.Running.Word().Should().Be("running");
+
+    [Theory]
+    [InlineData(null, CrawlScope.Page)]
+    [InlineData("", CrawlScope.Page)]
+    [InlineData(" Page ", CrawlScope.Page)]
+    [InlineData("SITE", CrawlScope.Site)]
+    [InlineData("web", null)]
+    public void AScopeIsParsedWithoutCase(string? name, CrawlScope? expected) => CrawlScopes.Parse(name).Should().Be(expected);
+
+    [Fact]
+    public void AScopeHasALowerCaseName()
     {
-        var job = JobIn(CrawlJobStatus.Paused);
-
-        job.Start(Now.AddHours(1));
-
-        job.StartedAt.Should().Be(Now);
-        job.UpdatedAt.Should().Be(Now.AddHours(1));
+        CrawlScope.Page.Name().Should().Be("page");
+        CrawlScope.Site.Name().Should().Be("site");
     }
 
     [Fact]
-    public void CompleteSetsStatusAndCompletedAt()
-    {
-        var job = JobIn(CrawlJobStatus.Running);
-
-        job.Complete(Now.AddHours(2));
-
-        job.Status.Should().Be(CrawlJobStatus.Completed);
-        job.CompletedAt.Should().Be(Now.AddHours(2));
-    }
+    public void TheProgressCountsEveryExcludedUrl() =>
+        new CrawlProgress { ExcludedBy = new Dictionary<string, int> { ["robots"] = 2, ["noindex"] = 3 } }.Excluded.Should().Be(5);
 
     [Fact]
-    public void ReopenKeepsAPausedJobPaused()
-    {
-        var job = new CrawlJob { SeedUrls = ["https://a.example/"] };
-        job.Start(Now);
-        job.Pause(Now);
-
-        job.Reopen(Now, wholeJob: true).IsSuccess.Should().BeTrue();
-
-        job.Status.Should().Be(CrawlJobStatus.Paused);
-    }
-
-    [Fact]
-    public void ReopenOfAJobThatNeverStartedFails() =>
-        new CrawlJob().Reopen(Now, wholeJob: true).IsFailed.Should().BeTrue();
-
-    [Fact]
-    public void ReopenOfACancelledJobRunsItAgainOnlyForTheWholeJob()
-    {
-        var job = new CrawlJob { SeedUrls = ["https://a.example/"] };
-        job.Start(Now);
-        job.Cancel(Now);
-
-        job.Reopen(Now, wholeJob: false).IsFailed.Should().BeTrue();
-        job.Reopen(Now, wholeJob: true).IsSuccess.Should().BeTrue();
-
-        (job.Status, job.CompletedAt).Should().Be((CrawlJobStatus.Running, null));
-    }
-
-    [Fact]
-    public void CancelSetsCompletedAtOnlyWhenItWorks()
-    {
-        var cancelled = JobIn(CrawlJobStatus.Running);
-        cancelled.Cancel(Now.AddHours(1));
-        var completed = JobIn(CrawlJobStatus.Completed);
-        var before = completed.CompletedAt;
-
-        completed.Cancel(Now.AddHours(1)).IsFailed.Should().BeTrue();
-
-        cancelled.CompletedAt.Should().Be(Now.AddHours(1));
-        completed.CompletedAt.Should().Be(before);
-    }
-
-    [Fact]
-    public void ARefusedChangeNamesTheStatuses() =>
-        JobIn(CrawlJobStatus.Pending).Pause(Now).Errors[0].Message.Should().Be("A job in status Pending cannot change to Paused.");
-
-    [Fact]
-    public void CreateWithoutAValidSeedSaysSo() =>
-        CrawlJob.Create(NewCrawlJob.Custom(null, ["", "not a url"], null, null, false), Now).Errors[0].Message
-            .Should().Be("At least one valid seed URL is required.");
-
-    [Fact]
-    public void ReopenSaysWhyItIsRefused()
-    {
-        new CrawlJob().Reopen(Now, wholeJob: true).Errors[0].Message.Should().Be("The crawl has not started yet.");
-        var cancelled = JobIn(CrawlJobStatus.Cancelled);
-
-        cancelled.Reopen(Now, wholeJob: false).Errors[0].Message.Should().Be(
-            "This crawl was cancelled. Start a new crawl for this link, or recrawl the whole job.");
-    }
+    public void APageWithoutContentKeepsItsStatusAndReason() =>
+        CrawledPage.Without(204, "empty").Should().BeEquivalentTo(new CrawledPage(204, null, "empty", []));
 }

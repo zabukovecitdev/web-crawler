@@ -2,33 +2,9 @@ namespace SamoBot.Core.Jobs;
 
 public static class SeedUrlValidator
 {
-    public const int MaxSeeds = 10;
     public const int MaxLength = 2048;
 
-    public static IReadOnlyList<string> Validate(IReadOnlyList<string?>? seeds)
-    {
-        if (seeds is null || seeds.Count == 0)
-        {
-            return ["At least one seed URL is required."];
-        }
-
-        var errors = new List<string>();
-        if (seeds.Count > MaxSeeds)
-        {
-            errors.Add($"At most {MaxSeeds} seed URLs are allowed.");
-        }
-
-        for (var index = 0; index < seeds.Count; index++)
-        {
-            var problem = Check(seeds[index]);
-            if (problem is not null)
-            {
-                errors.Add($"Seed URL {index + 1}: {problem}");
-            }
-        }
-
-        return errors;
-    }
+    public static string? Problem(string? seed) => Check(seed);
 
     private static string? Check(string? seed)
     {

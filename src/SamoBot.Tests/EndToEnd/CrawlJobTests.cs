@@ -1,17 +1,14 @@
 using FluentAssertions;
-using Meilisearch;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SamoBot.Adapters;
 using SamoBot.Core;
-using SamoBot.Core.Common;
 using SamoBot.Core.Crawling;
 using SamoBot.Core.Domain;
-using SamoBot.Core.Indexing;
 using SamoBot.Core.Jobs;
-using SamoBot.Core.Parsing;
 using SamoBot.Core.Ports;
+using SamoBot.Core.Sitemaps;
 using SamoBot.Tests.Fakes;
 using SamoBot.Tests.Postgres;
 
@@ -19,11 +16,9 @@ namespace SamoBot.Tests.EndToEnd;
 
 [Collection(PostgresDatabaseDefinition.Name)]
 [Trait("Category", "Integration")]
-public class CrawlJobTests(PostgresFixture postgres, InfrastructureFixture infrastructure)
-    : IClassFixture<InfrastructureFixture>, IAsyncLifetime
+public class CrawlJobTests(PostgresFixture postgres) : IAsyncLifetime
 {
     private readonly FakeTimeProvider _time = new(TestData.Now);
-    private readonly string _indexName = $"e2e_{Guid.NewGuid():N}";
 
     public Task InitializeAsync() => postgres.Reset();
 
@@ -34,15 +29,7 @@ public class CrawlJobTests(PostgresFixture postgres, InfrastructureFixture infra
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Database:ConnectionString"] = postgres.ConnectionString,
-            ["Crawler:AllowPrivateAddresses"] = "true",
-            ["MinIO:Endpoint"] = infrastructure.StorageHost,
-            ["MinIO:Port"] = infrastructure.StoragePort.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["MinIO:AccessKey"] = InfrastructureFixture.StorageUser,
-            ["MinIO:SecretKey"] = InfrastructureFixture.StorageUser,
-            ["MinIO:BucketName"] = "e2e-content",
-            ["Meilisearch:Host"] = infrastructure.MeilisearchUrl,
-            ["Meilisearch:ApiKey"] = InfrastructureFixture.MeilisearchKey,
-            ["Meilisearch:IndexName"] = _indexName
+            ["Crawler:AllowPrivateAddresses"] = "true"
         }).Build();
 
         return new ServiceCollection()
@@ -57,104 +44,115 @@ public class CrawlJobTests(PostgresFixture postgres, InfrastructureFixture infra
     {
         await using var scope = root.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        var worked = await services.GetRequiredService<CrawlBatchHandler>().HandleBatch(default);
-        worked += await services.GetRequiredService<ParseBatchHandler>().HandleBatch(default);
-        worked += await services.GetRequiredService<IndexBatchHandler>().HandleBatch(default);
+        var worked = await services.GetRequiredService<SiteSeedHandler>().HandleBatch(default);
+        worked += await services.GetRequiredService<CrawlBatchHandler>().HandleBatch(default);
         await services.GetRequiredService<JobCompletionHandler>().HandleBatch(default);
         return worked;
     }
 
-    private async Task RunUntilCompleted(ServiceProvider provider, int jobId)
+    private async Task<CrawlView> RunUntilDone(ServiceProvider provider, Guid token)
     {
-        var jobs = provider.GetRequiredService<ICrawlJobRepository>();
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         while (DateTime.UtcNow < deadline)
         {
             var worked = await RunHandlersOnce(provider);
-            if ((await jobs.Find(jobId, default))!.Status == CrawlJobStatus.Completed)
+            await using var scope = provider.CreateAsyncScope();
+            var view = await scope.ServiceProvider.GetRequiredService<CrawlService>().Status(token, TimeSpan.Zero, default);
+            if (view!.Job.Status.IsDone())
             {
-                return;
+                return view;
             }
 
-            _time.Advance(worked > 0 ? TimeSpan.FromMilliseconds(1100) : TimeSpan.FromSeconds(30));
+            _time.Advance(worked > 0 ? TimeSpan.FromMilliseconds(1100) : TimeSpan.FromMinutes(5));
         }
 
-        throw new TimeoutException("The job did not complete within 60 seconds.");
+        throw new TimeoutException("The crawl did not finish within 90 seconds.");
     }
 
-    private Task<IReadOnlyList<T>> Rows<T>(string sql, object? parameters = null) =>
-        PostgresTestData.Rows<T>(postgres.DataSource, sql, parameters);
+    private async Task<CrawlJob> Start(ServiceProvider provider, CrawlRequest request)
+    {
+        var scope = CrawlScopes.Parse(request.Scope)!.Value;
+        var maxPages = request.MaxPages ?? 1;
+        var maxDepth = request.MaxDepth ?? 0;
+        var spec = new CrawlRequestSpec(
+            request.ConversationId!, request.Url!, scope, maxPages, maxDepth, CrawlRequestValidator.KeyOf(request.ConversationId!, request.Url!), "hash");
+        var job = CrawlJob.Create(spec, "owner", _time.GetUtcNow(), TimeSpan.FromDays(7));
+        return await provider.GetRequiredService<ICrawlJobRepository>().InsertOrGet(job, default);
+    }
+
+    private static async Task<List<StoredPage>> AllContent(ServiceProvider provider, Guid token)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<CrawlService>();
+        var pages = new List<StoredPage>();
+        string? cursor = null;
+        do
+        {
+            var page = await service.Content(new ContentRequest(token, cursor, 7, null, null), default);
+            pages.AddRange(page!.Pages);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return pages;
+    }
 
     [Fact]
-    public async Task CrawlingTheStubSiteFollowsTheRulesOfTheDesign()
+    public async Task CrawlingTheStubSiteGivesCleanMarkdownAndKeepsThePoliteRules()
     {
         await using var site = await StubSite.Start();
         await using var provider = Build();
-        var service = provider.GetRequiredService<CrawlJobService>();
-        var job = CrawlJob.Create(NewCrawlJob.Custom(null, [$"{site.BaseUrl}/"], null, null, false), _time.GetUtcNow()).Value;
-        var jobId = await provider.GetRequiredService<ICrawlJobRepository>().Insert(job, default);
-        (await service.Start(jobId, default)).IsSuccess.Should().BeTrue();
 
-        await RunUntilCompleted(provider, jobId);
+        var started = await Start(provider, new CrawlRequest("conv-e2e", $"{site.BaseUrl}/", "site", 100, 3));
+        var view = await RunUntilDone(provider, started.Token);
 
-        var expected = StubSite.SuccessfulPaths.Select(path => $"{site.BaseUrl}{path}").ToList();
-        await AssertEachAllowedPageHasOneSuccessfulFetch(expected);
-        await AssertTheDisallowedPageIsNeverFetched(site);
-        await AssertTheFailingPageEndsDisabled(site);
-        await AssertFetchesToTheHostAreAtLeastOneSecondApart();
-        await AssertEveryFetchedPageIsInTheIndex(expected.Count);
-    }
-
-    private async Task AssertEachAllowedPageHasOneSuccessfulFetch(List<string> expected)
-    {
-        var fetches = await Rows<(string Url, long Count)>(
-            """
-            SELECT u."NormalizedUrl" AS "Url", count(*) AS "Count"
-            FROM "UrlFetches" f JOIN "DiscoveredUrls" u ON u."Id" = f."DiscoveredUrlId"
-            WHERE f."StatusCode" = 200 GROUP BY u."NormalizedUrl"
-            """);
-
-        fetches.Select(f => f.Url).Should().BeEquivalentTo(expected);
-        fetches.Should().OnlyContain(f => f.Count == 1);
-    }
-
-    private async Task AssertTheDisallowedPageIsNeverFetched(StubSite site)
-    {
-        var row = await PostgresTestData.Row(
-            postgres.DataSource, """SELECT * FROM "DiscoveredUrls" WHERE "NormalizedUrl" LIKE '%/private/secret'""");
-        ((string)row.Status).Should().Be("Disabled");
-        ((string)row.FailReason).Should().Be("robots");
-        var fetches = await PostgresTestData.Scalar<long>(
-            postgres.DataSource, """SELECT count(*) FROM "UrlFetches" WHERE "DiscoveredUrlId" = @id""", new { id = (int)row.Id });
-        fetches.Should().Be(0);
+        view.Job.Status.Should().Be(CrawlJobStatus.Completed);
+        var pages = await AllContent(provider, view.Job.Token);
+        pages.Select(page => new Uri(page.Url).PathAndQuery).Should().BeEquivalentTo(StubSite.SuccessfulPaths);
+        pages.Single(page => page.Url.EndsWith("/page/7", StringComparison.Ordinal)).Markdown.Should().Contain("# Page 7");
         site.Requested.Should().NotContain("/private/secret");
+        site.Requested.Count(path => path == "/boom").Should().Be(OutcomeClassifier.MaxFailures);
+        view.Progress.ExcludedBy.Should().ContainKey("robots");
+        view.Progress.Failed.Should().Be(1);
+        await AssertFetchesToTheHostAreAtLeastOneSecondApart();
     }
 
-    private async Task AssertTheFailingPageEndsDisabled(StubSite site)
+    [Fact]
+    public async Task APageCrawlFetchesOnlyThatPageAndAReplayReturnsTheSameCrawl()
     {
-        var row = await PostgresTestData.Row(
-            postgres.DataSource, """SELECT * FROM "DiscoveredUrls" WHERE "NormalizedUrl" LIKE '%/boom'""");
-        ((string)row.Status).Should().Be("Disabled");
-        ((string)row.FailReason).Should().Be("max-failures");
-        site.Requested.Count(path => path == "/boom").Should().Be(OutcomeClassifier.MaxFailures);
+        await using var site = await StubSite.Start();
+        await using var provider = Build();
+        var request = new CrawlRequest("conv-page", $"{site.BaseUrl}/about", "page", null, null);
+
+        var started = await Start(provider, request);
+        var replayed = await Start(provider, request);
+        var view = await RunUntilDone(provider, started.Token);
+
+        replayed.Token.Should().Be(started.Token);
+        view.Job.Status.Should().Be(CrawlJobStatus.Completed);
+        var pages = await AllContent(provider, view.Job.Token);
+        pages.Should().ContainSingle().Which.Markdown.Should().Contain("About us.");
+        site.Requested.Should().NotContain("/");
+    }
+
+    [Fact]
+    public async Task APageThatRobotsDisallowFailsWithAReason()
+    {
+        await using var site = await StubSite.Start();
+        await using var provider = Build();
+
+        var started = await Start(provider, new CrawlRequest("conv-robots", $"{site.BaseUrl}/private/secret", "page", null, null));
+        var view = await RunUntilDone(provider, started.Token);
+
+        view.Job.Status.Should().Be(CrawlJobStatus.Failed);
+        view.Error.Should().Contain("robots.txt");
     }
 
     private async Task AssertFetchesToTheHostAreAtLeastOneSecondApart()
     {
-        var times = await Rows<DateTime>("""SELECT "FetchedAt" FROM "UrlFetches" ORDER BY "FetchedAt" """);
+        var times = await PostgresTestData.Rows<DateTime>(
+            postgres.DataSource, """SELECT "LastCrawlAt" FROM "DiscoveredUrls" WHERE "LastCrawlAt" IS NOT NULL ORDER BY "LastCrawlAt" """);
 
-        times.Zip(times.Skip(1), (earlier, later) => later - earlier)
-            .Should().OnlyContain(gap => gap >= TimeSpan.FromSeconds(1));
-    }
-
-    private async Task AssertEveryFetchedPageIsInTheIndex(int pageCount)
-    {
-        var client = new MeilisearchClient(infrastructure.MeilisearchUrl, InfrastructureFixture.MeilisearchKey);
-        var stats = await client.Index(_indexName).GetStatsAsync();
-        stats.NumberOfDocuments.Should().Be(pageCount);
-
-        await using var provider = Build();
-        var hits = await provider.GetRequiredService<ISearchQuery>().Search("Page 7", 5, default);
-        hits.Should().Contain(hit => hit.Title == "Page 7");
+        times.Zip(times.Skip(1), (earlier, later) => later - earlier).Should().OnlyContain(gap => gap >= TimeSpan.FromSeconds(1));
     }
 }

@@ -1,6 +1,6 @@
 # 0013. Background loops and shutdown
 
-Status: Accepted
+Status: Accepted, amended by [ADR 0019](0019-clean-content-for-agents.md): the loops are seeding, crawl, completion and retention.
 
 ## Decision
 

@@ -5,25 +5,29 @@ reasons behind each part are in the [ADRs](adr/README.md).
 
 ## The claim pattern
 
-Every stage does the same three steps: claim rows with a lease, do the work, record one result.
+Every loop of the worker does the same three steps: claim rows with a lease, do the work, record one result.
 
-- **Crawl:** a claim takes at most one due URL for each host and locks the host row. The host row also holds the
-  delay until the next request, so politeness needs no extra service.
-- **Parse:** a claim leases stored fetches with `FOR UPDATE SKIP LOCKED`. One transaction stores the page, replaces the links of
-  the page in `Links` (all of them, for the link lists of the API), adds the in-scope links and marks the fetch parsed.
-- **Index:** pages with no `IndexedAt` go to Meilisearch in one batch. Indexing is idempotent.
+- **Seeding:** a site crawl starts as `Seeding`. The loop leases one such job, reads the robots.txt and the sitemaps of its
+  host (index files two levels deep, at most 50 files, each download paced by the host delay), and adds up to `maxPages` URLs at
+  depth 1 in one transaction that also sets the job `Running`. A job that fails to seed three times runs with its seed only.
+- **Crawl:** a claim takes at most one due URL for each host of a running job and locks the host row. The host row also holds
+  the delay until the next request, so politeness needs no extra service. The crawl step checks robots.txt, fetches, applies
+  the page directives, converts the page to Markdown and selects the links, then records it all in one transaction: the host
+  pacing, the URL state, the page (`Pages`) and the new URLs.
+- **Completion:** a running job with no URL left to fetch (none `Idle` or `InFlight`) is `Completed`, or `Failed` when it stored
+  no page.
+- **Retention:** jobs past `ExpiresAt` are deleted in batches, with their URLs and pages (foreign keys cascade).
 
-- **Stored formats:** HTML, Markdown and plain text (`StoredMediaTypes`). Page requests send `Accept` with HTML first,
-  then Markdown, then plain text. Markdown and plain text are converted to HTML at parse time. Other types are fetched
-  and skipped.
-- **Recrawl:** the job action `recrawl` runs a completed job again with the current code. It fetches again the URLs
-  whose body was skipped for a type that is stored now, and parses (and so indexes) the stored pages again.
+- **Formats:** HTML, Markdown and plain text (`StoredMediaTypes`). Page requests send `Accept` with HTML first, then Markdown,
+  then plain text. HTML is converted with `ReverseMarkdownConverter`; Markdown and plain text are kept. Other types are fetched
+  and left out with the reason `not-text`.
+- **No recrawl:** a fetched URL is `Done` and is not fetched again by the same job. A new crawl of the URL is a new job (another
+  conversation, or a replay after a failure).
 
 A worker that dies leaves a lease. When the lease ends, the next claim takes the row again.
-A job is complete when no URL is in flight, no URL waits for its first fetch or a retry, and no page waits for the parser.
 
 Decisions: [ADR 0004](adr/0004-frontier-pacing-and-politeness.md), [ADR 0010](adr/0010-postgres-schema-and-sql.md),
-[ADR 0011](adr/0011-crawl-jobs-and-links.md).
+[ADR 0019](adr/0019-clean-content-for-agents.md).
 
 ## Network safety (SSRF)
 
@@ -35,8 +39,8 @@ resolve to a private address (DNS rebinding) and a redirect can point at one.
   CGNAT, multicast, reserved, documentation, and IPv6 forms that embed such an IPv4 address) and connects to the first
   allowed one. No allowed address gives `BlockedAddressException`. Every redirect hop opens its own connection, so every
   hop is checked. A new HTTP client for the open web must be added with `AddSafeHttpClient`.
-- **Blocked URLs** end as `Disabled` with the reason `blocked-address`: no retry, no recrawl. The job progress counts them
-  as skipped, not failed.
+- **Blocked URLs** end as `Disabled` with the reason `blocked-address`: no retry. The progress counts them as excluded, not
+  failed.
 - **Address cache:** a successful lookup stores the allowed addresses in `Hosts.ResolvedAddresses` and `ResolvedAt`
   (`IHostAddressCache`, with an in-memory layer in front). While `ResolvedAt` is younger than `Crawler:DnsCacheMinutes`
   (default 60, 0 turns it off) a connect uses the cached addresses and asks no DNS. Every cached address is checked with
@@ -44,10 +48,6 @@ resolve to a private address (DNS rebinding) and a redirect can point at one.
   updated and the connect is retried. When DNS gives only denied addresses, the cache is cleared and the connect is
   blocked. The connection is made by IP, but the request URL is never rewritten, so the Host header and the TLS server
   name stay the host name. The cache key is the DNS name; a name with no `Hosts` row is cached in memory only.
-- **Browser rendering:** Chrome connects over CDP and cannot use the callback. Every request of the page (navigation,
-  redirects, sub-resources) is routed through Playwright, and its host must resolve only to allowed addresses. Chrome
-  resolves the name again itself, so a short rebinding window remains. Run Chrome in a network that cannot reach
-  private ranges (see [JavaScript rendering](operations.md#javascript-rendering)).
 - **Configuration:** `Crawler:AllowPrivateAddresses` (default false; development and tests only, logs a startup warning),
   `Crawler:UseProxy` (default false; a proxy would hide the target from the connect check),
   `Crawler:DnsCacheMinutes` (default 60).
@@ -70,9 +70,6 @@ propagates. A value of 0 turns a limit off.
 | `RobotsTimeoutSeconds` | 10 | Each robots.txt attempt (https, then http), body included |
 | `SitemapTimeoutSeconds` | 30 | Each sitemap file, body included |
 
-The browser: `ChromeRendering:DefaultTimeoutMs` (default 30000) limits the navigation and every page call, and
-`ChromeRendering:TotalTimeoutMs` (default 45000) caps the whole render. A Playwright timeout also gives status 0, `timeout`.
-
 Decisions: [ADR 0003](adr/0003-timeouts-and-deadlines.md).
 
 ## Politeness (adaptive delay)
@@ -91,18 +88,16 @@ the in-flight hold below):
 - **429 and 503:** with `Retry-After` (seconds or an HTTP date) the host waits at least that long, at most 1 hour, and the cap
   above does not apply. Without it the delay backs off from the base delay, 2^n, at most 10 minutes.
 - **No change:** a blocked address and a robots.txt disallow touch neither `AvgResponseMs` nor `ConsecutiveFailures`.
-- **Visibility:** `Hosts.LastDelayMs` keeps the delay that was applied. The job progress reports `max(CrawlDelayMs, LastDelayMs)`
-  as `crawlDelayMs`, and the `FetchCompleted` event reports it as `delayMs`. `delaySource` still says `robots.txt` or `default`:
-  it names the source of the base delay.
+- **Visibility:** `Hosts.LastDelayMs` keeps the delay that was applied.
 
 **One request in flight per host.** A claim does not book only the base delay. It holds the host for the longest possible fetch:
-`max(Crawler:RequestTimeoutSeconds, ChromeRendering:TotalTimeoutMs / 1000) + Crawler:InFlightMarginSeconds` (default margin 5 s,
+`Crawler:RequestTimeoutSeconds + Crawler:InFlightMarginSeconds` (default margin 5 s,
 at most the 5 minute URL lease; `InFlightHold` computes it). A slow server therefore never gets a second concurrent request, even
 when the response takes longer than the delay. Completing the URL, with any outcome (success, failure, timeout, redirect, robots
 disallow, blocked address, retry later), releases the hold in the same transaction: `NextAllowedAt` becomes the completion time
 plus the delay that applies (the adaptive delay, a Retry-After, or the base delay when the pacing is unchanged). It replaces the
 hold, but it never lowers a later wait that was booked on purpose. If a worker dies, the hold expires by itself and the URL lease
-recovers the URL. While a URL is in flight, the job progress reports `nextRequestAt` as null instead of the hold.
+recovers the URL.
 
 The URL itself keeps its retry rules (`OutcomeClassifier`, `BackoffPolicy`); the host pacing only decides when the host is
 claimed again. `Crawler:MaxAdaptiveDelaySeconds` and `Crawler:InFlightMarginSeconds` are the settings of this section.
@@ -113,19 +108,18 @@ Decisions: [ADR 0004](adr/0004-frontier-pacing-and-politeness.md).
 
 Everything a site says about how it may be crawled is decided in `src/SamoBot.Core/Directives`. The parser and the fetchers
 only extract raw data (meta tags, `<base href>`, canonical, `rel` values, and the response headers the directives ask for);
-the directives interpret it and produce a `PagePolicy` per page, which is stored with the parsed page and enforced downstream.
+the directives interpret it and produce a `PagePolicy` per page, which `PageProcessor` enforces in the crawl step.
 
 | Signal | Where it is handled | Effect |
 |---|---|---|
 | `<meta name="robots">`, `<meta name="samobot">` (any case) | `Sources/MetaRobotsTagSource` | directives for the rules |
 | `X-Robots-Tag` header, with `samobot:` / other-crawler scoping | `Sources/XRobotsTagSource` | directives for the rules |
 | `nofollow`, `none` | `Rules/NoFollowRule` | no links of the page are queued |
-| `noindex`, `none` | `Rules/NoIndexRule` | kept out of search, removed if indexed before |
-| `nosnippet`, `max-snippet: N` | `Rules/NoSnippetRule`, `Rules/MaxSnippetRule` | search snippet hidden or cut to N characters |
-| `noarchive` | `Rules/NoArchiveRule` | `GET /pages/{id}/content` answers `403` |
-| `unavailable_after: DATE` | `Rules/UnavailableAfterRule` | hidden from search from that time (search filter on `indexUntil`) |
-| canonical naming another page | `Canonical/*`, `Rules/NonCanonicalPageRule`, `Links/CanonicalTargetSource` | the copy is not indexed; the canonical URL is queued |
-| `rel="nofollow"` / `"sponsored"` / `"ugc"` on a link | `Links/RelLinkRule` | that link is stored but not queued |
+| `noindex`, `none` | `Rules/NoIndexRule` | no content is kept (`noindex`); its links are still followed |
+| `noarchive` | `Rules/NoArchiveRule` | no content is kept (`noarchive`) |
+| `unavailable_after: DATE` | `Rules/UnavailableAfterRule` | no content is kept after that time (`noindex`) |
+| canonical naming another page | `Canonical/*`, `Rules/NonCanonicalPageRule`, `Links/CanonicalTargetSource` | the copy is not kept (`canonical-elsewhere`); the canonical URL is queued |
+| `rel="nofollow"` / `"sponsored"` / `"ugc"` on a link | `Links/RelLinkRule` | that link is not queued |
 | `<meta http-equiv="refresh" content="N; url=...">` | `Links/MetaRefreshSource` | target queued like a redirect (same depth, even with nofollow) |
 | `<base href>` | `PageContextFactory` | relative links, canonical and refresh targets resolve against it |
 
@@ -138,7 +132,7 @@ The strictest value wins when sources disagree. **To change behaviour, add or re
 - a new per-link rule: implement `ILinkFollowRule`; which `rel` values block is an argument of `RelLinkRule`;
 - a new redirect-like target: implement `IRedirectSource`; a new canonical source: implement `ICanonicalSource`.
 
-A new kind of decision (a new `PagePolicy` property) also needs the place that enforces it, such as the indexer or the API.
+A new kind of decision (a new `PagePolicy` property) also needs the place that enforces it, `PageProcessor`.
 
 Decisions: [ADR 0005](adr/0005-crawl-directives.md).
 
@@ -146,7 +140,7 @@ Decisions: [ADR 0005](adr/0005-crawl-directives.md).
 
 The reasons behind the code are in [the ADRs](adr/README.md). The code has no comments (ADR 0001).
 
-- PostgreSQL replaces RabbitMQ, Redis and Neo4j. One system holds all state, and one transaction records each result.
+- PostgreSQL is the only store and queue. One system holds all state, and one transaction records each result.
 - `OutcomeClassifier` is the only place that maps a status code to a result. Each `CrawlOutcome` knows its new URL state.
 - `PollingWorker<THandler>` is the only place in the worker that catches `Exception`.
 - The host key is the URI authority (host plus a non-default port).

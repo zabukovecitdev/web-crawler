@@ -19,7 +19,7 @@ jobs:
       - name: Write .env
         run: |
           cp .env.example .env
-          sed -i "s/^DASHBOARD_API_KEY=.*/DASHBOARD_API_KEY=$(openssl rand -hex 32)/" .env
+          sed -i "s/^SAMOBOT_API_KEY=.*/SAMOBOT_API_KEY=$(openssl rand -hex 32)/" .env
       - name: Start the stack
         run: docker compose up -d --build
       - name: Smoke test

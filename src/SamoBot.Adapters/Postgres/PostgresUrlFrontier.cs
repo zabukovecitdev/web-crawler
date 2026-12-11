@@ -2,7 +2,6 @@ using Dapper;
 using Npgsql;
 using SamoBot.Core.Domain;
 using SamoBot.Core.Ports;
-using SamoBot.Core.Sitemaps;
 
 namespace SamoBot.Adapters.Postgres;
 
@@ -40,16 +39,8 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         WHERE p."Id" = u."Id" AND j."Id" = u."CrawlJobId"
           AND (u."Status" = 'Idle' OR (u."Status" = 'InFlight' AND u."LeaseUntil" < @Now))
         RETURNING u."Id", u."CrawlJobId", u."Host", u."Url", u."NormalizedUrl", u."Depth", u."FailCount",
-                  u."UseJsRendering", u."IsSeed", u."RedirectHops", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures", j."Settings"
-        """;
-
-    private const string InsertFetchSql = $"""
-        INSERT INTO "{TableNames.UrlFetches}"
-            ("DiscoveredUrlId", "FetchedAt", "StatusCode", "ContentType", "ContentLength", "BodyTruncated", "ResponseTimeMs", "ObjectName",
-             "FinalUrl", "ResponseHeaders")
-        VALUES (@UrlId, @FetchedAt, @StatusCode, @ContentType, @ContentLength, @BodyTruncated, @ResponseTimeMs, @ObjectName,
-                @FinalUrl, @ResponseHeaders::text)
-        RETURNING "Id"
+                  u."IsSeed", u."RedirectHops", p."CrawlDelayMs", p."AvgResponseMs", p."ConsecutiveFailures",
+                  j."Settings", j."AllowedHosts"
         """;
 
     private const string ReleasedWait = """
@@ -73,43 +64,31 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         UPDATE "{TableNames.DiscoveredUrls}"
         SET "Status" = @Status, "NextCrawlAt" = @NextCrawlAt, "FailCount" = @FailCount, "FailReason" = @FailReason,
             "LeaseUntil" = NULL, "StatusUpdatedAt" = @Now,
-            "LastCrawlAt" = CASE WHEN @FetchId IS NULL THEN "LastCrawlAt" ELSE @Now END,
-            "LastFetchId" = COALESCE(@FetchId, "LastFetchId")
+            "LastCrawlAt" = CASE WHEN @Fetched THEN @Now ELSE "LastCrawlAt" END,
+            "LastStatusCode" = COALESCE(@StatusCode, "LastStatusCode"),
+            "SkipReason" = @SkipReason
         WHERE "Id" = @UrlId
         """;
 
-    private const string AllowHostSql = $"""
-        WITH allowed AS (
-            UPDATE "{TableNames.CrawlJobs}" j
-            SET "AllowedHosts" = (j."AllowedHosts"::jsonb || to_jsonb(@Host::text))::text
-            WHERE j."Id" = @JobId AND NOT jsonb_exists(j."AllowedHosts"::jsonb, @Host)
-            RETURNING {JobSettingsSql.SeedFromSitemap} AS "SeedFromSitemap"
-        )
-        INSERT INTO "{TableNames.SitemapRequests}" AS r ("Host", "RequestedAt")
-        SELECT @Host, @Now FROM allowed WHERE "SeedFromSitemap"
-        {SeedSql.RequestOnConflict}
+    private const string InsertPageSql = $"""
+        INSERT INTO "{TableNames.Pages}"
+            ("CrawlJobId", "DiscoveredUrlId", "Url", "NormalizedUrl", "CanonicalUrl", "Title", "Description", "Language",
+             "StatusCode", "Markdown", "ContentHash", "Truncated", "FetchedAt")
+        VALUES (@CrawlJobId, @UrlId, @Url, @NormalizedUrl, @CanonicalUrl, @Title, @Description, @Language,
+                @StatusCode, @Markdown, @ContentHash, @Truncated, @Now)
+        ON CONFLICT ("DiscoveredUrlId") DO UPDATE SET
+            "Markdown" = EXCLUDED."Markdown", "ContentHash" = EXCLUDED."ContentHash", "Title" = EXCLUDED."Title",
+            "Description" = EXCLUDED."Description", "Language" = EXCLUDED."Language", "CanonicalUrl" = EXCLUDED."CanonicalUrl",
+            "StatusCode" = EXCLUDED."StatusCode", "Truncated" = EXCLUDED."Truncated", "FetchedAt" = EXCLUDED."FetchedAt"
         """;
 
-    private const string RequeueSql = $"""
-        UPDATE "{TableNames.DiscoveredUrls}"
-        SET "Status" = 'Idle', "NextCrawlAt" = @Now, "FailCount" = 0, "FailReason" = NULL, "LeaseUntil" = NULL,
-            "LastCrawlAt" = NULL, "StatusUpdatedAt" = @Now
-        WHERE "CrawlJobId" = @JobId
-          AND "Status" <> 'InFlight'
-          AND (@UrlId::int IS NULL OR "Id" = @UrlId)
-          AND (NOT @FailedOnly
-               OR ("Status" = 'Idle' AND "FailCount" > 0)
-               OR ("Status" = 'Disabled' AND "FailReason" NOT IN ('redirect', 'robots', 'blocked-address')))
+    private const string AllowHostSql = $"""
+        UPDATE "{TableNames.CrawlJobs}" j
+        SET "AllowedHosts" = (j."AllowedHosts"::jsonb || to_jsonb(@Host::text))::text
+        WHERE j."Id" = @JobId AND NOT jsonb_exists(j."AllowedHosts"::jsonb, @Host)
         """;
 
     static PostgresUrlFrontier() => DapperTypeHandlers.Register();
-
-    public async Task<int> Requeue(int crawlJobId, RequeueScope scope, CancellationToken ct)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        var parameters = new { JobId = crawlJobId, scope.UrlId, scope.FailedOnly, Now = timeProvider.GetUtcNow() };
-        return await connection.ExecuteAsync(new CommandDefinition(RequeueSql, parameters, cancellationToken: ct));
-    }
 
     public async Task<IReadOnlyList<ClaimedUrl>> Claim(int batchSize, TimeSpan lease, TimeSpan hold, CancellationToken ct)
     {
@@ -120,21 +99,36 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
         return urls.Select(url => url with { HeldUntil = now + hold }).ToList();
     }
 
-    public async Task Complete(ClaimedUrl url, UrlUpdate update, FetchRecord? fetch, CancellationToken ct)
+    public async Task Complete(ClaimedUrl url, UrlUpdate update, CrawledPage? page, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var now = timeProvider.GetUtcNow();
+        var step = new Step(connection, transaction, url, now, ct);
 
-        await ReleaseHost(connection, transaction, url, update.Pacing, now, ct);
-        var fetchId = fetch is null ? (int?)null : await InsertFetch(connection, transaction, url, fetch, ct);
-        await UpdateUrl(connection, transaction, UpdateParameters(url, update, fetchId, now), ct);
-        await AddRedirectTarget(connection, transaction, url, update, now, ct);
+        await ReleaseHost(step, update.Pacing);
+        await Execute(step, UpdateUrlSql, UpdateParameters(url, update, page, now));
+        await SavePage(step, page);
+        await AddRedirectTarget(step, update);
         await transaction.CommitAsync(ct);
     }
 
-    private static async Task AddRedirectTarget(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, ClaimedUrl url, UrlUpdate update, DateTimeOffset now, CancellationToken ct)
+    private static async Task SavePage(Step step, CrawledPage? page)
+    {
+        if (page is null)
+        {
+            return;
+        }
+
+        if (page.Content is { } content)
+        {
+            await Execute(step, InsertPageSql, PageParameters(step, content));
+        }
+
+        await NewUrlInserter.Insert(step.Connection, step.Transaction, step.Url.CrawlJobId, page.Links, step.Now, step.Ct);
+    }
+
+    private static async Task AddRedirectTarget(Step step, UrlUpdate update)
     {
         if (update.NewUrl is null)
         {
@@ -143,99 +137,60 @@ public sealed class PostgresUrlFrontier(NpgsqlDataSource dataSource, TimeProvide
 
         if (update.AllowedHost is not null)
         {
-            var parameters = new { JobId = url.CrawlJobId, Host = update.AllowedHost, Now = now, FreshAfter = now - SiteSeeder.FreshFor };
-            var command = new CommandDefinition(AllowHostSql, parameters, transaction, cancellationToken: ct);
-            await connection.ExecuteAsync(command);
+            await Execute(step, AllowHostSql, new { JobId = step.Url.CrawlJobId, Host = update.AllowedHost });
         }
 
-        await NewUrlInserter.Insert(connection, transaction, url.CrawlJobId, [update.NewUrl], now, ct);
+        await NewUrlInserter.Insert(step.Connection, step.Transaction, step.Url.CrawlJobId, [update.NewUrl], step.Now, step.Ct);
     }
 
-    private const string RefetchSkippedSql = $"""
-        UPDATE "{TableNames.DiscoveredUrls}" u
-        SET "NextCrawlAt" = @Now, "LastCrawlAt" = NULL, "StatusUpdatedAt" = @Now
-        FROM "{TableNames.UrlFetches}" f
-        WHERE u."CrawlJobId" = @CrawlJobId AND u."Status" = 'Idle' AND f."Id" = u."LastFetchId"
-          AND f."StatusCode" BETWEEN 200 AND 299 AND f."ObjectName" IS NULL AND f."ContentLength" > 0
-          AND lower(btrim(split_part(f."ContentType", ';', 1))) = ANY(@MediaTypes)
-        """;
-
-    private const string ReparseStoredSql = $"""
-        UPDATE "{TableNames.UrlFetches}" f
-        SET "ParsedAt" = NULL, "LeaseUntil" = NULL
-        FROM "{TableNames.DiscoveredUrls}" u
-        WHERE u."CrawlJobId" = @CrawlJobId AND f."Id" = u."LastFetchId"
-          AND f."ObjectName" IS NOT NULL AND f."ParsedAt" IS NOT NULL
-        """;
-
-    public async Task AddSeeds(int crawlJobId, IReadOnlyList<NewUrl> seeds, CancellationToken ct)
+    private static Task<int> ReleaseHost(Step step, HostPacingUpdate? pacing)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
-        await NewUrlInserter.Insert(connection, transaction, crawlJobId, seeds, timeProvider.GetUtcNow(), ct);
-        await transaction.CommitAsync(ct);
-    }
-
-    public async Task<RequeuedWork> RequeueForReprocess(int crawlJobId, IReadOnlyList<string> storedMediaTypes, CancellationToken ct)
-    {
-        var parameters = new { CrawlJobId = crawlJobId, MediaTypes = storedMediaTypes.ToArray(), Now = timeProvider.GetUtcNow() };
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
-        var refetch = await connection.ExecuteAsync(new CommandDefinition(RefetchSkippedSql, parameters, transaction, cancellationToken: ct));
-        var reparse = await connection.ExecuteAsync(new CommandDefinition(ReparseStoredSql, parameters, transaction, cancellationToken: ct));
-        await transaction.CommitAsync(ct);
-        return new RequeuedWork(refetch, reparse);
-    }
-
-    private static Task<int> ReleaseHost(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, ClaimedUrl url, HostPacingUpdate? pacing, DateTimeOffset now, CancellationToken ct)
-    {
-        var delay = pacing?.Delay ?? TimeSpan.FromMilliseconds(url.CrawlDelayMs);
+        var delay = pacing?.Delay ?? TimeSpan.FromMilliseconds(step.Url.CrawlDelayMs);
         var parameters = new
         {
-            url.Host,
-            Now = now,
-            url.HeldUntil,
+            step.Url.Host,
+            step.Now,
+            step.Url.HeldUntil,
             DelaySeconds = delay.TotalSeconds,
             DelayMs = (int)delay.TotalMilliseconds,
             pacing?.AvgResponseMs,
             ConsecutiveFailures = pacing?.ConsecutiveFailures ?? 0
         };
-        var sql = pacing is null ? ReleaseHostSql : UpdateHostSql;
-        return connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction, cancellationToken: ct));
+        return Execute(step, pacing is null ? ReleaseHostSql : UpdateHostSql, parameters);
     }
 
-    private static Task<int> InsertFetch(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, ClaimedUrl url, FetchRecord fetch, CancellationToken ct)
-    {
-        var parameters = new
-        {
-            UrlId = url.Id,
-            fetch.FetchedAt,
-            fetch.StatusCode,
-            fetch.ContentType,
-            fetch.ContentLength,
-            fetch.BodyTruncated,
-            fetch.ResponseTimeMs,
-            fetch.ObjectName,
-            fetch.FinalUrl,
-            ResponseHeaders = ResponseHeadersJson.Write(fetch.ResponseHeaders)
-        };
-        return connection.ExecuteScalarAsync<int>(new CommandDefinition(InsertFetchSql, parameters, transaction, cancellationToken: ct));
-    }
+    private static Task<int> Execute(Step step, string sql, object parameters) =>
+        step.Connection.ExecuteAsync(new CommandDefinition(sql, parameters, step.Transaction, cancellationToken: step.Ct));
 
-    private static Task<int> UpdateUrl(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, object parameters, CancellationToken ct) =>
-        connection.ExecuteAsync(new CommandDefinition(UpdateUrlSql, parameters, transaction, cancellationToken: ct));
-
-    private static object UpdateParameters(ClaimedUrl url, UrlUpdate update, int? fetchId, DateTimeOffset now) => new
+    private static object UpdateParameters(ClaimedUrl url, UrlUpdate update, CrawledPage? page, DateTimeOffset now) => new
     {
         UrlId = url.Id,
         Status = update.Status.ToString(),
         update.NextCrawlAt,
         update.FailCount,
         update.FailReason,
-        FetchId = fetchId,
+        Fetched = page is not null,
+        StatusCode = page?.StatusCode,
+        page?.SkipReason,
         Now = now
     };
+
+    private static object PageParameters(Step step, PageContent content) => new
+    {
+        step.Url.CrawlJobId,
+        UrlId = step.Url.Id,
+        content.Url,
+        content.NormalizedUrl,
+        content.CanonicalUrl,
+        content.Title,
+        content.Description,
+        content.Language,
+        content.StatusCode,
+        content.Markdown,
+        content.ContentHash,
+        content.Truncated,
+        step.Now
+    };
+
+    private sealed record Step(NpgsqlConnection Connection, NpgsqlTransaction Transaction, ClaimedUrl Url, DateTimeOffset Now, CancellationToken Ct);
 }
