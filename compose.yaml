@@ -4,6 +4,17 @@
 #
 # Every published port binds to 127.0.0.1. Publish on another interface only behind a firewall:
 # the defaults for the database, storage and search credentials are development values.
+
+# Rules for the services built from this repository: read-only root filesystem, no Linux capabilities,
+# no way to gain privileges. The images already run as a non-root user ($APP_UID).
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=64m
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -75,6 +86,7 @@ services:
       - meilisearch_data:/meili_data
 
   migrations:
+    <<: *hardening
     image: ostra-crawler-migrations
     deploy:
       resources:
@@ -117,6 +129,7 @@ services:
     restart: unless-stopped
 
   worker:
+    <<: *hardening
     image: ostra-crawler-worker
     deploy:
       resources:
@@ -161,6 +174,7 @@ services:
     restart: unless-stopped
 
   api:
+    <<: *hardening
     image: ostra-crawler-api
     deploy:
       resources:
@@ -173,6 +187,12 @@ services:
       dockerfile: src/Ostra.Crawler.Api/Dockerfile
     ports:
       - "127.0.0.1:5080:8080"
+    # "mcp" lets other compose projects, such as ostra-agent, reach http://ostra-crawler:8080/mcp without a
+    # published port. The alias keeps the name unique, since those projects may have their own "api".
+    networks:
+      default: {}
+      mcp:
+        aliases: [ostra-crawler]
     environment:
       Database__ConnectionString: Host=postgres;Port=5432;Database=ostra_crawler;Username=ostra_crawler;Password=${POSTGRES_PASSWORD:-ostra_crawler}
       MinIO__Endpoint: rustfs
@@ -206,6 +226,8 @@ services:
 
 networks:
   default: {}
+  mcp:
+    name: ostra-mcp
   browser:
     internal: true
     ipam:

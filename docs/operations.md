@@ -147,8 +147,8 @@ metadata address 169.254.169.254. This setup has not been verified end to end he
 
 ## Run on Kubernetes
 
-The manifests live in a separate deploy repository; CI here publishes the images to GHCR, tagged with the commit SHA. The grace
-periods, the API's preStop hook and the probe settings it must use are in [ADR 0017](adr/0017-health-probes-and-shutdown.md).
+The manifests live in a separate deploy repository; CI here publishes the images to GHCR, tagged with the commit SHA. A `vX.Y.Z` git
+tag also publishes `X.Y.Z` and `X.Y`. The grace periods, the API's preStop hook and the probe settings it must use are in [ADR 0017](adr/0017-health-probes-and-shutdown.md).
 
 ## Swagger
 
